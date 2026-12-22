@@ -19,19 +19,25 @@ mod isolated;
 
 /// Holds the private clipboard. Gives nothing in the test the person started, which runs again in private instead.
 pub fn private_clipboard() -> Option<MutexGuard<'static, ()>> {
-  static CLIPBOARD: Mutex<()> = Mutex::new(());
-  let guard = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
-  if isolated::inside() {
+  again(isolated::has_own_clipboard(), isolated::run)
+}
+
+/// The same for tests that open windows, which are drawn where nobody sees them.
+pub fn unseen_desktop() -> Option<MutexGuard<'static, ()>> {
+  again(isolated::is_unseen(), isolated::run_unseen)
+}
+
+fn again(ready: bool, run: fn(&str) -> u32) -> Option<MutexGuard<'static, ()>> {
+  static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+  let guard = ONE_BY_ONE.lock().unwrap_or_else(|e| e.into_inner());
+  if ready {
     return Some(guard);
   }
   let thread = std::thread::current();
   let test = thread.name().filter(|name| *name != "main").expect("the name of the test");
   let program = std::env::current_exe().unwrap();
-  assert_eq!(
-    isolated::run(&format!("\"{}\" {test} --exact --nocapture --quiet", program.display())),
-    0,
-    "{test} failed in private"
-  );
+  let code = run(&format!("\"{}\" {test} --exact --nocapture --quiet", program.display()));
+  assert_eq!(code, 0, "{test} failed out of sight");
   None
 }
 
@@ -147,12 +153,58 @@ pub fn pasted_bytes(format: &str) -> Option<Vec<u8>> {
 }
 
 fn clipboard<T>(format: u32, read: impl FnOnce(*mut core::ffi::c_void) -> T) -> Option<T> {
-  assert!(isolated::inside(), "this is the clipboard of the person");
+  assert!(isolated::has_own_clipboard(), "this is the clipboard of the person");
   unsafe {
     assert_ne!(OpenClipboard(std::ptr::null_mut()), 0);
     let handle = GetClipboardData(format);
     let result = (!handle.is_null()).then(|| read(handle));
     CloseClipboard();
     result
+  }
+}
+
+pub const CHROME: &str = r"HKCU\Software\Google\Chrome\NativeMessagingHosts\nahual.helper";
+
+/// A value as Windows sees it, or nothing when the key is missing.
+pub fn registry(key: &str, value: Option<&str>) -> Option<String> {
+  let mut command = Command::new("reg");
+  command.args(["query", key]).stderr(Stdio::null());
+  match value {
+    Some(name) => command.args(["/v", name]),
+    None => command.arg("/ve"),
+  };
+  let output = command.output().unwrap();
+  let text = String::from_utf8_lossy(&output.stdout).into_owned();
+  let line = text.lines().find(|line| line.contains("REG_"))?;
+  let (_, value) = line.split_once("REG_")?;
+  Some(value.split_once(char::is_whitespace)?.1.trim().to_owned())
+}
+
+/// The program installed in a temporary folder but with the real registry keys. It removes itself.
+pub struct Installed(pub Home);
+
+impl Installed {
+  /// Nothing when the person using this computer has it installed: the tests would remove it.
+  pub fn new() -> Option<Self> {
+    let free = registry(CHROME, None).is_none();
+    if !free {
+      eprintln!("SKIPPED: the helper is installed on this computer");
+    }
+    free.then(|| Self(Home::new()))
+  }
+
+  pub fn silent(&self, args: &[&str]) {
+    let status = self.0.command(args).stdin(Stdio::null()).status().unwrap();
+    assert!(status.success(), "{args:?}: {status}");
+  }
+
+  pub fn folder(&self) -> PathBuf {
+    self.0.0.join("Programs").join("Nahual")
+  }
+}
+
+impl Drop for Installed {
+  fn drop(&mut self) {
+    let _ = self.0.command(&["--uninstall", "--silent"]).stdin(Stdio::null()).status();
   }
 }

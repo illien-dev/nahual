@@ -11,27 +11,42 @@ use windows_sys::Win32::System::Threading::*;
 
 const GENERIC_ALL: u32 = 0x1000_0000;
 
-/// Whether this process is already away from the person's desktop.
-pub fn inside() -> bool {
+const DESKTOP: &str = "nahual-tests";
+
+/// Whether this process has a clipboard of its own.
+pub fn has_own_clipboard() -> bool {
   let name = unsafe { name_of(GetProcessWindowStation()) };
   !name.is_empty() && !name.eq_ignore_ascii_case("WinSta0")
 }
 
-/// Runs a command line in a private window station and gives its exit code.
+/// Whether the windows of this process are out of sight.
+pub fn is_unseen() -> bool {
+  unsafe { name_of(GetThreadDesktop(GetCurrentThreadId())) == DESKTOP }
+}
+
+/// Runs a command line with a private clipboard and gives its exit code. Windows are not even drawn there.
 pub fn run(command: &str) -> u32 {
   unsafe {
     let before = GetProcessWindowStation();
     let station = CreateWindowStationW(null(), 0, GENERIC_ALL, null());
     assert!(!station.is_null() && SetProcessWindowStation(station) != 0, "no private window station");
-    let desktop = CreateDesktopW(wide("tests").as_ptr(), null(), null(), 0, GENERIC_ALL, null());
+    let code = std::panic::catch_unwind(|| run_unseen(command));
     SetProcessWindowStation(before);
-    assert!(!desktop.is_null(), "no private desktop");
+    CloseWindowStation(station);
+    code.unwrap_or_else(|e| std::panic::resume_unwind(e))
+  }
+}
 
-    let mut place = wide(&format!("{}\\tests", name_of(station)));
+/// Runs a command line on a desktop nobody sees, with the clipboard of this process. Its windows are drawn as usual.
+pub fn run_unseen(command: &str) -> u32 {
+  unsafe {
+    let desktop = CreateDesktopW(wide(DESKTOP).as_ptr(), null(), null(), 0, GENERIC_ALL, null());
+    assert!(!desktop.is_null(), "no desktop for the tests");
+    let mut place = wide(&format!("{}\\{DESKTOP}", name_of(GetProcessWindowStation())));
     let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, lpDesktop: place.as_mut_ptr(), ..std::mem::zeroed() };
     let mut process = std::mem::zeroed::<PROCESS_INFORMATION>();
-    let started =
-      CreateProcessW(null(), wide(command).as_mut_ptr(), null(), null(), 1, 0, null(), null(), &startup, &mut process);
+    let mut command_line = wide(command);
+    let started = CreateProcessW(null(), command_line.as_mut_ptr(), null(), null(), 1, 0, null(), null(), &startup, &mut process);
     assert!(started != 0, "could not start {command}");
     WaitForSingleObject(process.hProcess, INFINITE);
     let mut code = 1;
@@ -39,7 +54,6 @@ pub fn run(command: &str) -> u32 {
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     CloseDesktop(desktop);
-    CloseWindowStation(station);
     code
   }
 }
