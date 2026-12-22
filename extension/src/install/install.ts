@@ -2,13 +2,13 @@ import { h, icon } from '../shared/dom.ts'
 import { COPY_FORMATS, type Choice } from '../shared/formats.ts'
 import { dictionaries, strings } from '../shared/i18n.ts'
 import { send } from '../shared/messages.ts'
+import { SETUP } from '../shared/name.ts'
 import { loadSettings, saveSettings } from '../shared/settings.ts'
 
 type Download = chrome.downloads.DownloadItem
 
-const FILE = 'nahual-setup.exe'
 /** The version tells an old installer from this one among the downloads. */
-const url = `${chrome.runtime.getURL(FILE)}?${chrome.runtime.getManifest().version}`
+const url = `${chrome.runtime.getURL(SETUP)}?${chrome.runtime.getManifest().version}`
 
 const main = document.querySelector('main')!
 const settings = await loadSettings()
@@ -28,7 +28,7 @@ async function install() {
   main.replaceChildren(
     h('h1', {}, t.pageTitle),
     h('p', { class: 'lead' }, t.pageText),
-    h('div', { class: 'card' }, h('div', { class: 'file' }, h('span', { class: 'tile' }, icon('save')), h('div', {}, h('strong', {}, FILE), status)), button),
+    h('div', { class: 'card' }, h('div', { class: 'file' }, h('span', { class: 'tile' }, icon('save')), h('div', {}, h('strong', {}, SETUP), status)), button),
     h('p', { class: 'wait' }, icon('busy'), t.autoUpdate),
     h('p', { class: 'mute' }, t.privacy),
   )
@@ -48,7 +48,7 @@ async function install() {
   }
 
   async function start() {
-    id = await chrome.downloads.download({ url, filename: FILE }).catch(() => undefined)
+    id = await chrome.downloads.download({ url, filename: SETUP }).catch(() => undefined)
     show(id === undefined ? undefined : await find({ id }))
   }
 
