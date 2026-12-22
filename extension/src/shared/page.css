@@ -1,0 +1,89 @@
+/* Shared by the pages of the extension. */
+:root {
+  --bg: #fff;
+  --page: #f4f6f7;
+  --ink: #16191d;
+  --mute: #59626a;
+  --soft: #edf0f2;
+  --edge: #cdd4d8;
+  --off: #7a858c;
+  --accent: #0b6e4f;
+  --accent-hover: #085a40;
+  --tint: #dcebe5;
+  --on: #fff;
+  --hover: #e4e9eb;
+  --picture: #d5dbde;
+  color-scheme: light dark;
+  font: 400 14px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f2529;
+    --page: #15191c;
+    --ink: #f1f4f5;
+    --mute: #aeb8be;
+    --soft: #2d353a;
+    --edge: #4b565d;
+    --off: #69747b;
+    --accent: #4cc596;
+    --accent-hover: #6bd3aa;
+    --tint: #1d3d32;
+    --on: #06281c;
+    --hover: #343d43;
+    --picture: #4a555c;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+/* Browsers give extension pages a smaller font. */
+body {
+  font: inherit;
+}
+button,
+select {
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+select {
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  background: var(--soft);
+}
+select:hover {
+  background: var(--hover);
+}
+option {
+  background: var(--bg);
+}
+option:disabled {
+  color: var(--mute);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.primary {
+  background: var(--accent);
+  color: var(--on);
+}
+.primary:hover {
+  background: var(--accent-hover);
+}
+.mute {
+  font-size: 13px;
+  color: var(--mute);
+}

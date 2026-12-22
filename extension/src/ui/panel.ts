@@ -2,7 +2,7 @@ import { type Choice, type Format, isLossy, type Level, TARGETS } from '../share
 import { compareText, type Strings, sizeText } from '../shared/i18n.ts'
 import { type Reply, send } from '../shared/messages.ts'
 import { type Settings, saveSettings } from '../shared/settings.ts'
-import { h } from './dom.ts'
+import { h } from '../shared/dom.ts'
 import { address, dimensions, type Source } from './source.ts'
 
 const SETTLE = 150
