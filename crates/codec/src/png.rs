@@ -2,8 +2,14 @@ use crate::quantize::quantize;
 use libdeflater::{Crc, adler32};
 use oxipng::{BitDepth, ColorType, Options, RawImage, StripChunks};
 
+/// What changes how an image looks: color, depth of the original, brightness of the screen, rotation, density and animation.
+const KEPT: [[u8; 4]; 13] = [
+  *b"cICP", *b"iCCP", *b"sRGB", *b"gAMA", *b"cHRM", *b"sBIT", *b"mDCV", *b"cLLI", *b"eXIf", *b"pHYs", *b"acTL", *b"fcTL",
+  *b"fdAT",
+];
+
 fn options() -> Options {
-  Options { strip: StripChunks::Safe, ..Options::from_preset(1) }
+  Options { strip: StripChunks::Keep(KEPT.into_iter().collect()), ..Options::from_preset(1) }
 }
 
 /// Smaller file, same pixels, depth and color profile.

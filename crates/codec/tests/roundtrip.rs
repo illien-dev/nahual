@@ -86,6 +86,24 @@ fn optimizing_keeps_pixels_depth_and_color_profile() {
 }
 
 #[test]
+fn optimizing_keeps_what_changes_how_it_looks() {
+  let mut input = Vec::new();
+  let mut encoder = ::png::Encoder::new(&mut input, 4, 4);
+  encoder.set_color(::png::ColorType::Rgb);
+  encoder.set_source_gamma(::png::ScaledFloat::new(1.0));
+  let mut writer = encoder.write_header().unwrap();
+  // Turned on its side.
+  let exif = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+  writer.write_chunk(::png::chunk::ChunkType(*b"eXIf"), exif).unwrap();
+  writer.write_chunk(::png::chunk::ChunkType(*b"tEXt"), b"Comment\0nobody sees this").unwrap();
+  writer.write_image_data(&[90; 48]).unwrap();
+  writer.finish().unwrap();
+  let out = png::optimize(&input).unwrap();
+  let has = |name: &[u8]| out.windows(4).any(|w| w == name);
+  assert!(has(b"gAMA") && has(b"eXIf") && !has(b"tEXt"));
+}
+
+#[test]
 fn optimizing_garbage_is_an_error() {
   assert!(png::optimize(b"<html>not a png</html>").is_none());
   assert!(png::optimize(&[]).is_none());
