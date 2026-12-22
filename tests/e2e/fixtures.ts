@@ -79,20 +79,26 @@ export async function ask(worker: Worker, page: Page, request: Request): Promise
   )
 }
 
-/** The image on the clipboard: its types, size and first pixel. */
+/** The image on the clipboard: its types, size, first pixel and number of colors. */
 export async function clipboard(page: Page) {
   await page.bringToFront()
-  return page.evaluate(async () => {
+  const { types, svg, png } = await page.evaluate(async () => {
     const [item] = await navigator.clipboard.read()
     const types = [...item!.types]
-    if (types.includes('image/svg+xml')) return { types, svg: await (await item!.getType('image/svg+xml')).text() }
-    if (!types.includes('image/png')) return { types }
-    const bitmap = await createImageBitmap(await item!.getType('image/png'))
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const g = canvas.getContext('2d')!
-    g.drawImage(bitmap, 0, 0)
-    return { types, w: bitmap.width, h: bitmap.height, first: [...g.getImageData(0, 0, 1, 1).data] }
+    const get = async (type: string) => (types.includes(type) ? item!.getType(type) : undefined)
+    return { types, svg: await (await get('image/svg+xml'))?.text(), png: ((await (await get('image/png'))?.bytes()) as any)?.toBase64() as string | undefined }
   })
+  if (svg) return { types, svg }
+  if (!png) return { types }
+  // Not in the page: Brave changes a little the pixels that web pages read.
+  const image = await page.context().serviceWorkers()[0]!.evaluate(async (png) => {
+    const bitmap = await createImageBitmap(new Blob([(Uint8Array as any).fromBase64(png)], { type: 'image/png' }))
+    const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+    g.drawImage(bitmap, 0, 0)
+    const { data } = g.getImageData(0, 0, bitmap.width, bitmap.height)
+    return { w: bitmap.width, h: bitmap.height, first: [...data.slice(0, 4)], colors: new Set(new Uint32Array(data.buffer)).size }
+  }, png)
+  return { types, ...image }
 }
 
 /** Waits for the next finished download and gives its name and bytes. */

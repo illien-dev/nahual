@@ -44,13 +44,7 @@ test('an original PNG is copied without starting the engine', async ({ page, bro
 test('fewer colors also apply when copying', async ({ page, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page('colors'))
   expect(await ask(worker, page, act('copy', server.img('img/photo.png'), { ...PNG, png: 2 }))).toEqual({ ok: true, fmt: 'PNG' })
-  const colors = await page.evaluate(async () => {
-    const [item] = await navigator.clipboard.read()
-    const bitmap = await createImageBitmap(await item!.getType('image/png'))
-    const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
-    g.drawImage(bitmap, 0, 0)
-    return new Set(new Uint32Array(g.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer)).size
-  })
+  const { colors } = (await clipboard(page)) as { colors: number }
   expect(colors).toBeLessThanOrEqual(64)
 })
 

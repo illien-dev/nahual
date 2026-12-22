@@ -29,9 +29,9 @@ async function run(worker: Worker, url: string, choice: Partial<Choice>, more: P
   return { ...reply, data: base64 && Buffer.from(base64, 'base64') }
 }
 
-/** Decodes in a page and compares with a reference image. */
-async function compare(page: import('@playwright/test').Page, data: Buffer, type: string, reference?: Buffer) {
-  return page.evaluate(
+/** Decodes and compares with a reference image. Not in the page: Brave changes a little the pixels that web pages read. */
+async function compare(worker: Worker, data: Buffer, type: string, reference?: Buffer) {
+  return worker.evaluate(
     async ([data, type, reference]) => {
       const pixels = async (base64: string, type: string) => {
         const bitmap = await createImageBitmap(new Blob([(Uint8Array as any).fromBase64(base64)], { type }), { premultiplyAlpha: 'none' })
@@ -75,7 +75,7 @@ for (const [fmt, type, psnr] of [
     await start(page, server)
     const { data, ...reply } = await run(worker, server.img(fmt === 'WebP' ? 'img/photo.jpg' : 'img/photo.webp'), { fmt })
     expect(reply).toMatchObject({ fmt, original: fmt === 'WebP' ? 'JPG' : 'WebP' })
-    const result = await compare(page, data!, type, fixture(fmt === 'WebP' ? 'photo.jpg' : 'photo.webp'))
+    const result = await compare(worker, data!, type, fixture(fmt === 'WebP' ? 'photo.jpg' : 'photo.webp'))
     expect(result).toMatchObject({ w: 640, h: 480 })
     expect(result.psnr).toBeGreaterThanOrEqual(psnr)
   })
@@ -84,7 +84,7 @@ for (const fmt of ['PNG', 'AVIF', 'WebP'] as Format[])
   test(`${fmt} keeps transparency`, async ({ page, browserWithExtension: { worker, server } }) => {
     await start(page, server)
     const { data } = await run(worker, server.img(fmt === 'WebP' ? 'img/alpha.png' : 'img/alpha.webp'), { fmt })
-    const result = await compare(page, data!, `image/${fmt.toLowerCase()}`, fixture('alpha.png'))
+    const result = await compare(worker, data!, `image/${fmt.toLowerCase()}`, fixture('alpha.png'))
     expect(result.alpha).toBeLessThanOrEqual(fmt === 'AVIF' ? 3 : 0)
     if (fmt === 'PNG') expect(result.worst).toBe(0)
     else expect(result.psnr).toBeGreaterThan(35)
@@ -94,17 +94,17 @@ for (const fmt of ['JPG', 'BMP'] as Format[])
   test(`${fmt} puts white under transparency`, async ({ page, browserWithExtension: { worker, server } }) => {
     await start(page, server)
     const { data } = await run(worker, server.img('img/alpha.png'), { fmt })
-    const { first } = await compare(page, data!, fmt === 'JPG' ? 'image/jpeg' : 'image/bmp')
+    const { first } = await compare(worker, data!, fmt === 'JPG' ? 'image/jpeg' : 'image/bmp')
     for (const c of first) expect(c).toBeGreaterThan(250)
   })
 
 test('GIF, TIFF and ICO have the right signature and size', async ({ page, browserWithExtension: { worker, server } }) => {
   await start(page, server)
   const make = async (fmt: Format) => (await run(worker, server.img('img/photo.jpg'), { fmt })).data!
-  const gif = await compare(page, await make('GIF'), 'image/gif')
+  const gif = await compare(worker, await make('GIF'), 'image/gif')
   expect(gif).toMatchObject({ w: 640, h: 480 })
   expect((await make('TIFF')).subarray(0, 4).toString('latin1')).toBe('II*\0')
-  const ico = await compare(page, await make('ICO'), 'image/x-icon')
+  const ico = await compare(worker, await make('ICO'), 'image/x-icon')
   expect(ico).toMatchObject({ w: 256, h: 256 })
   expect(ico.first[3], 'the image keeps its proportions, so the top is empty').toBe(0)
 })
@@ -128,13 +128,13 @@ test('PNG levels get smaller', async ({ browserWithExtension: { worker, server }
 test('an animated GIF gives its first frame', async ({ page, browserWithExtension: { worker, server } }) => {
   await start(page, server)
   const { data } = await run(worker, server.img('img/animated.gif'), { fmt: 'PNG' })
-  expect((await compare(page, data!, 'image/png')).first).toEqual([200, 30, 30, 255])
+  expect((await compare(worker, data!, 'image/png')).first).toEqual([200, 30, 30, 255])
 })
 
 test('a drawing without a size takes the one on screen', async ({ page, browserWithExtension: { worker, server } }) => {
   await start(page, server)
   const { data } = await run(worker, server.img('img/drawing.svg'), { fmt: 'PNG' }, { view: [480, 360] })
-  expect(await compare(page, data!, 'image/png')).toMatchObject({ w: 480, h: 360, first: [11, 110, 79, 255], middle: [255, 255, 255, 255] })
+  expect(await compare(worker, data!, 'image/png')).toMatchObject({ w: 480, h: 360, first: [11, 110, 79, 255], middle: [255, 255, 255, 255] })
 })
 
 test('what is not an image is refused', async ({ browserWithExtension: { worker, server } }) => {
