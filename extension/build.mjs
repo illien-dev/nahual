@@ -16,7 +16,7 @@ const manifest = { ...JSON.parse(readFileSync('extension/manifest.json', 'utf8')
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest))
 for (const path of ['_locales', 'icons']) cpSync(`extension/${path}`, `${OUT}/${path}`, { recursive: true })
 
-const options = { bundle: true, minify: true, target: 'chrome157', charset: 'utf8', legalComments: 'none', logLevel: 'warning' }
+const options = { bundle: true, minify: true, target: 'chrome157', legalComments: 'none', logLevel: 'warning' }
 const src = (name) => `extension/src/${name}`
 const scripts = { content: 'content/content.ts', ui: 'ui/ui.ts', engine: 'engine/engine.ts', encode: 'engine/encode.worker.ts', popup: 'popup/popup.ts', install: 'install/install.ts', clip: 'clip/clip.ts', worker: 'worker/worker.ts' }
 const present = Object.entries(scripts).filter(([, path]) => existsSync(src(path)))
