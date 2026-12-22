@@ -1,6 +1,6 @@
 # Image Copy: especificación
 
-Fecha: 22 de diciembre de 2026. Estado: pendiente de aprobación.
+Fecha: 22 de diciembre de 2026. Estado: aprobada por el usuario, con SVG añadido a petición suya. Falta elegir el nombre.
 Diseño visual aprobado: https://claude.ai/artifact/R4HUDx46Vxw7GWVuzbQTue (páginas «Español» e «Inglés»). Si este documento y el diseño visual se contradicen en algo que se ve, manda el diseño, salvo lo que la sección 14 cambia a propósito.
 
 «Image Copy» es un nombre provisional. Todos los identificadores con el nombre salen de una sola constante por lenguaje, para poder cambiarlo.
@@ -16,6 +16,7 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 **Objetivos**
 - Copiar con un clic en PNG, sin pérdida por defecto.
 - Descargar en PNG, JPG, WebP, AVIF, GIF, TIFF, BMP o ICO, o el archivo original intacto.
+- Copiar y descargar como SVG cuando el original es SVG.
 - Mostrar siempre el formato original, separado de lo que entrega cada botón.
 - Formato y calidad por defecto, por separado para copiar y descargar.
 - Inglés por defecto; español si el navegador está en español; cambio manual en los ajustes.
@@ -35,6 +36,7 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 - Instalación lo más sencilla posible.
 - Inglés por defecto, español por detección, opción manual.
 - El diseño visual enlazado arriba.
+- SVG es un formato válido siempre que sea posible.
 
 ## 4. Enfoques considerados
 
@@ -57,7 +59,7 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 
 Revisadas el 22 de diciembre de 2026 en el código de Chromium y la documentación oficial.
 
-- `ClipboardItem.supports` acepta `image/png`, `image/svg+xml`, texto, HTML y formatos `web …`, que solo leen las aplicaciones preparadas. No acepta JPG, WebP ni AVIF.
+- `ClipboardItem.supports` acepta `image/png`, `image/svg+xml`, texto, HTML y formatos `web …`, que solo leen las aplicaciones preparadas. No acepta JPG, WebP ni AVIF. SVG solo se puede escribir desde un documento, no desde el service worker.
 - Chromium decodifica el PNG y entrega píxeles al sistema. **Optimizar el peso de un PNG antes de copiarlo no sirve**; reducir colores sí cambia lo que se pega.
 - Desde Chrome 157 el service worker de una extensión con `clipboardWrite` puede escribir en el portapapeles sin foco ni gesto. La versión estable actual es 159.
 - El codificador del navegador produce PNG, JPG y WebP. AVIF, GIF, TIFF, BMP e ICO los tenemos que producir nosotros.
@@ -134,7 +136,8 @@ La última imagen queda en memoria mientras el motor siga abierto, para no repet
 ### Copiar
 - **PNG:** siempre como imagen, a través del navegador, con o sin asistente, porque se pega en más programas. Sin pérdida no se optimiza (sección 5); con «Equilibrada» y «Ligera» se reducen colores.
 - **Otro formato:** requiere el asistente y se copia solo como archivo. No se añade una copia PNG para los programas que no aceptan archivos: pegarían un formato distinto del que dice el botón.
-- **«Formato original»:** si el original es PNG, se copia como imagen y el botón dice PNG. Cualquier otro, incluidos SVG y GIF animado, se copia como archivo intacto con el asistente.
+- **«Formato original»:** si el original es PNG, se copia como imagen y el botón dice PNG. SVG sigue la regla siguiente. Cualquier otro, incluido el GIF animado, se copia como archivo intacto con el asistente.
+- **SVG:** con el asistente se copia el archivo `.svg` intacto y, a la vez, el SVG como `image/svg+xml` para los programas que pegan vectores. Sin asistente se copia solo lo segundo, desde la página o, si la página no lo permite, desde un iframe de la extensión con el foco. En los dos casos lo que se pega es SVG.
 - Sin asistente, los demás formatos aparecen desactivados, con «Otros formatos necesitan el asistente» e «Instalar». En Mac y Linux dice «Por ahora, solo en Windows» y no hay botón.
 
 ### Descargar
@@ -152,20 +155,23 @@ Con el formato y la calidad por defecto, o los del panel. «Formato original» g
 | TIFF | Propio, compresión Deflate | Sin ajuste, sin pérdida |
 | BMP | Propio, 24 bits | Sin ajuste. La transparencia pasa a blanco |
 | ICO | Propio, PNG dentro | Sin ajuste, 256 × 256 px, proporción conservada |
+| SVG | Ninguno: el archivo original | Sin ajuste. Solo si el original es SVG |
+
+**SVG solo se ofrece cuando el original es SVG.** Una foto o cualquier imagen de píxeles no tiene trazos que recuperar: guardarla con extensión `.svg` sería una imagen de píxeles disfrazada. En el panel, SVG ocupa una primera fila a todo el ancho con la marca «original»; con cualquier otro original no aparece. No está en las listas de formato por defecto de los ajustes, porque «Formato original» ya lo cubre.
 
 **Cuando el original ya está en el formato pedido**
 
 | Caso | Resultado |
 |---|---|
 | «Formato original» al descargar | Los bytes intactos |
-| JPG, WebP, AVIF, GIF, TIFF, BMP o ICO, por defecto o en el panel | Los bytes intactos; recomprimir solo perdería calidad |
+| JPG, WebP, AVIF, GIF, TIFF, BMP, ICO o SVG, por defecto o en el panel | Los bytes intactos; recomprimir solo perdería calidad |
 | Lo mismo, bajando la calidad en el panel | Se recomprime a esa calidad |
 | PNG «Sin pérdida» al descargar | Se optimiza desde sus propios bytes: mismos píxeles, perfil de color y profundidad |
 | PNG «Equilibrada» o «Ligera» | Se reducen colores |
 
 - Los GIF animados solo conservan la animación cuando se entregan intactos.
 - En las demás conversiones el color pasa a sRGB y se aplica la orientación EXIF.
-- Un SVG se convierte a su tamaño en pantalla multiplicado por la densidad de píxeles.
+- Un SVG pasado a otro formato se convierte a su tamaño en pantalla multiplicado por la densidad de píxeles.
 - En el panel, elegir el formato del original pone la calidad en 100, que significa intacto.
 
 ### Panel
@@ -270,6 +276,7 @@ image-copy/
 4. Que Brave encuentre el asistente en la clave de Chrome. Si no: su propia clave.
 5. Pegar un WebP copiado como archivo en los programas de la sección 11. **Si falla en Gmail, WhatsApp Web o Word, «Al copiar» se queda en PNG tras instalar el asistente**, y se informa de qué programas aceptan archivos.
 6. Que el `Referer` añadido desbloquee una imagen protegida de otro dominio.
+7. Pegar un SVG copiado sin asistente en Word, Figma e Inkscape, y copiarlo desde una página HTTP. Si algún programa no lo acepta, se documenta.
 
 **Después:** andamiaje, CI, `CLAUDE.md` y `AGENTS.md` → codificadores → extensión completa en PNG y descargas → asistente → instalador y página → medición y empaquetado. La extensión queda utilizable antes de empezar el asistente.
 
@@ -284,7 +291,8 @@ image-copy/
 7. Para descargar imágenes protegidas, la extensión dice al servidor desde qué página se ven, como hace el navegador.
 8. El peso del panel es real, no una estimación.
 9. Pasar el cursor pide unos KB al sitio de la imagen, para no mostrar un formato supuesto.
-10. Nombre y carpeta provisionales: `image-copy`.
+10. El `<svg>` escrito dentro de la página sigue fuera de esta versión: depende de los estilos de la página y copiarlo fielmente es otro trabajo.
+11. Nombre y carpeta provisionales: `image-copy`.
 
 ## 15. A criterio de quien construye
 
