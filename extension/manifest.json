@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "description": "__MSG_description__",
+  "version": "0.0.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "157",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+eQ1QDC7aEMDerVMWeZ0zFcZXpZl63LT+W4BsuLITzFK+M9DpVHXPljqUbrffOKJpZ5BKyOiz50IHF2PtdLGocg3Vu/ea2ft8Ho1za4eNiTFyI77YaPWW5L5o8xW6OfapPIAGjI/ZXxCJVmzSqyYFt8IlDnwX9duFSJdrYM+3XZRRglnBc7VEIjxzgHKNJ5LsZgTLP03aZN9q0TQtv6jfRnnyOjSifFrraYIs+dSk0vUopwqV9B8dis1b3W4KloWr1FhLum2Iyt52V1tvcv6y4YhMD+BgXjPnY/zrvFvuB5u3tH41PgsSjTW8zYVOAxA4SOd0WBleodM/H8Z0HtVDQIDAQAB",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "downloads",
+    "downloads.open",
+    "clipboardWrite",
+    "nativeMessaging",
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "copy": {
+      "suggested_key": {
+        "default": "Alt+C"
+      },
+      "description": "__MSG_copy__"
+    },
+    "save": {
+      "suggested_key": {
+        "default": "Alt+S"
+      },
+      "description": "__MSG_save__"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; img-src 'self' blob: data:; connect-src * data: blob:; style-src 'self' 'unsafe-inline'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "clip.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "use_dynamic_url": true
+    }
+  ]
+}

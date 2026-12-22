@@ -18,7 +18,7 @@ pub fn quantize(rgba: &[u8], w: usize, h: usize, max: usize) -> (Vec<[u8; 4]>, V
     let grid = Grid {
         opaque: crate::opaque(rgba),
     };
-    let clear = rgba.chunks_exact(4).any(|p| p[3] == 0);
+    let clear = rgba.as_chunks::<4>().0.iter().any(|p| p[3] == 0);
     let bins = histogram(rgba, grid);
     let mut centers = median_cut(&bins, max - clear as usize);
     for _ in 0..if bins.len() > 100_000 { 1 } else { 4 } {
@@ -37,8 +37,8 @@ fn few_colors(rgba: &[u8], max: usize) -> Option<(Vec<[u8; 4]>, Vec<u8>)> {
     let mut palette = Vec::new();
     let mut index = Vec::with_capacity(rgba.len() / 4);
     let mut last = ([0; 4], None);
-    for p in rgba.chunks_exact(4) {
-        let mut color: [u8; 4] = p.try_into().unwrap();
+    for p in rgba.as_chunks::<4>().0 {
+        let mut color = *p;
         if color[3] == 0 {
             color = [0; 4];
         }
@@ -109,8 +109,8 @@ fn to_color(v: &Vec4) -> [u8; 4] {
 
 fn histogram(rgba: &[u8], grid: Grid) -> Vec<Bin> {
     let mut sums = vec![[0u64; 5]; grid.len()];
-    for p in rgba.chunks_exact(4).filter(|p| p[3] > 0) {
-        let color: [u8; 4] = p.try_into().unwrap();
+    for p in rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 0) {
+        let color = *p;
         let sum = &mut sums[grid.cell(color)];
         for (s, c) in sum.iter_mut().zip(color) {
             *s += c as u64;

@@ -6,7 +6,7 @@ use std::borrow::Cow;
 pub fn encode(rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
     let (w, h) = (u16::try_from(w).ok()?, u16::try_from(h).ok()?);
     let mut pixels = rgba.to_vec();
-    for p in pixels.chunks_exact_mut(4) {
+    for p in pixels.as_chunks_mut::<4>().0 {
         if p[3] < 128 {
             p.fill(0);
         } else {

@@ -23,7 +23,7 @@ pub fn encode(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     }
     for row in rgba.chunks_exact(w as usize * 4).rev() {
         let start = out.len();
-        for p in row.chunks_exact(4) {
+        for p in row.as_chunks::<4>().0 {
             let a = p[3] as u32;
             let over = |c: u8| ((c as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
             out.extend_from_slice(&[over(p[2]), over(p[1]), over(p[0])]);

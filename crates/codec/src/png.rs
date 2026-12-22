@@ -52,7 +52,12 @@ pub fn stored(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     for row in rgba.chunks_exact(w as usize * 4) {
         raw.push(0);
         if opaque {
-            raw.extend(row.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+            raw.extend(
+                row.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1], p[2]]),
+            );
         } else {
             raw.extend_from_slice(row);
         }

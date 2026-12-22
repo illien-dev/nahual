@@ -40,7 +40,7 @@ fn decode(bytes: &[u8], format: ImageFormat) -> Image {
 /// Fully transparent pixels have no visible color, so encoders may change it.
 fn visible(image: Image) -> Image {
     let mut px = image.0;
-    for p in px.chunks_exact_mut(4).filter(|p| p[3] == 0) {
+    for p in px.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] == 0) {
         p.fill(0);
     }
     (px, image.1, image.2)
@@ -49,7 +49,9 @@ fn visible(image: Image) -> Image {
 fn colors(png: &[u8]) -> usize {
     decode(png, ImageFormat::Png)
         .0
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .collect::<HashSet<_>>()
         .len()
 }
@@ -171,7 +173,12 @@ fn gif_handles_photos_and_translucency() {
     for (px, w, h) in samples() {
         let (back, bw, bh) = decode(&gif::encode(&px, w, h).unwrap(), ImageFormat::Gif);
         assert_eq!((bw, bh), (w, h));
-        assert!(back.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255));
+        assert!(
+            back.as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| p[3] == 0 || p[3] == 255)
+        );
     }
 }
 
@@ -190,7 +197,12 @@ fn bmp_puts_white_under_transparency() {
     for (px, w, h) in samples() {
         let (back, bw, bh) = decode(&bmp::encode(&px, w, h), ImageFormat::Bmp);
         assert_eq!((bw, bh), (w, h));
-        for (p, b) in px.chunks_exact(4).zip(back.chunks_exact(4)) {
+        for (p, b) in px
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(back.as_chunks::<4>().0.iter())
+        {
             for c in 0..3 {
                 let expected = (p[c] as f32 * p[3] as f32 + 255.0 * (255 - p[3]) as f32) / 255.0;
                 assert!((expected - b[c] as f32).abs() <= 1.0);
