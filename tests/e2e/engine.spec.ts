@@ -8,10 +8,22 @@ type Result = Omit<EngineReply, 'blob' | 'id'> & { data?: Buffer; ms: number }
 
 /** Talks to the offscreen document the way the service worker does. */
 async function run(worker: Worker, url: string, choice: Partial<Choice>, more: Partial<RunRequest> = {}): Promise<Result> {
-  const request = { op: 'run', url, choice: { fmt: 'PNG', q: 85, png: 0, ...choice }, picked: false, copy: false, group: crypto.randomUUID(), view: [240, 180], ...more }
+  const request = { id: crypto.randomUUID(), op: 'run', url, choice: { fmt: 'PNG', q: 85, png: 0, ...choice }, picked: false, copy: false, group: crypto.randomUUID(), view: [240, 180], ...more }
   const { base64, ...reply } = await worker.evaluate(async (request) => {
     const start = performance.now()
-    const { blob, ...reply } = await (self as any).nahual.engine(request)
+    if (!(await chrome.offscreen.hasDocument())) await chrome.offscreen.createDocument({ url: 'engine.html', reasons: ['WORKERS' as never], justification: 'test' })
+    const scope = self as unknown as ServiceWorkerGlobalScope
+    const answer = new Promise<EngineReply>((resolve) => {
+      const listen = ({ data }: ExtendableMessageEvent) => {
+        if (data.id !== request.id) return
+        scope.removeEventListener('message', listen)
+        resolve(data)
+      }
+      scope.addEventListener('message', listen)
+    })
+    const [client] = await scope.clients.matchAll({ includeUncontrolled: true })
+    client!.postMessage(request)
+    const { blob, ...reply } = await answer
     return { ...reply, ms: performance.now() - start, base64: blob && ((await blob.bytes()) as any).toBase64() }
   }, request)
   return { ...reply, data: base64 && Buffer.from(base64, 'base64') }
@@ -145,6 +157,18 @@ test('a new request ends the previous one of its group at once', async ({ browse
   expect(second.data).toEqual(fixture('photo.jpg'))
   expect(second.ms).toBeLessThan(150)
   expect(await first).toMatchObject({ error: 'stopped' })
+})
+
+test('an action takes over the same conversion already running for the panel', async ({ browserWithExtension: { worker, server } }) => {
+  const url = server.img('img/photo.jpg?shared')
+  const panel = run(worker, url, { fmt: 'PNG' }, { group: 'panel' })
+  await new Promise((done) => setTimeout(done, 20))
+  const action = run(worker, url, { fmt: 'PNG' }, { group: 'action' })
+  await new Promise((done) => setTimeout(done, 20))
+  const other = await run(worker, url, { fmt: 'JPG' }, { group: 'panel' })
+  expect(other).toMatchObject({ fmt: 'JPG' })
+  expect(await action).toMatchObject({ fmt: 'PNG' })
+  expect((await panel).data).toEqual((await action).data)
 })
 
 test('the same request again is answered from memory', async ({ browserWithExtension: { worker, server } }) => {

@@ -66,6 +66,7 @@ test('file names come from the address and are valid on Windows', () => {
   assert.equal(fileName('https://a.example/a%3Ab%2Fc%22%0Ad.png', 'PNG'), 'a b c d.png')
   assert.equal(fileName('https://a.example/%E0%A4%A.png', 'PNG'), '%E0%A4%A.png')
   assert.equal(fileName('https://a.example/...%20.png', 'PNG'), 'image.png')
+  assert.equal(fileName('https://a.example/a~b.png', 'PNG'), 'a_b.png')
   assert.equal(fileName('data:image/png;base64,AAAA', 'PNG'), 'image.png')
   assert.equal(fileName('blob:https://a.example/0b1c-2d', 'PNG'), 'image.png')
   const long = fileName(`https://a.example/${'😀'.repeat(300)}.png`, 'WebP')

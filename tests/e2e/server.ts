@@ -11,6 +11,9 @@ export const fixture = (name: string) => readFileSync(new URL(`../fixtures/${nam
  * - /img/<file>          the image
  * - /protected/<file>    only when the Referer is one of our pages
  * - /negotiated          WebP when the client accepts it, else JPG
+ * - /as/<file>/<name>    the image under a name that says something else
+ * - /plain/<file>        a server that ignores Range
+ * - /endless/<file>      a server that ignores Range and never finishes
  * - /login.png           an HTML page with status 200
  * - /missing.png         404
  * - /page?<html>         a page with that body; `csp=1` adds a strict policy
@@ -34,6 +37,12 @@ export async function startServer() {
     const [, kind, name = ''] = url.pathname.split('/')
     const image = (file: string) => send(fixture(file), TYPES[file.split('.').pop()!] ?? 'application/octet-stream')
     if (kind === 'img') return image(decodeURIComponent(name))
+    if (kind === 'as') return image(name)
+    if (kind === 'plain' || kind === 'endless') {
+      response.writeHead(200, { 'content-type': 'image/jpeg', ...(kind === 'plain' && { 'content-length': fixture(name).length }) })
+      response.write(fixture(name))
+      return kind === 'plain' && response.end()
+    }
     if (kind === 'protected') return /:\d+\/(page.*)?$/.test(request.headers.referer ?? '') ? image(name) : send('forbidden', 'text/plain', 403)
     if (kind === 'negotiated') return image(request.headers.accept?.includes('image/webp') ? 'photo.webp' : 'photo.jpg')
     if (kind === 'login.png') return send('<!doctype html><title>Log in</title>', 'text/html')
@@ -44,6 +53,7 @@ export async function startServer() {
   await new Promise<void>((done) => server.listen(0, done))
   const { port } = server.address() as AddressInfo
   return {
+    port,
     log,
     /** Another site than `page`. */
     img: (path: string) => `http://127.0.0.1:${port}/${path}`,

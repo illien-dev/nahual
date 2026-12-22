@@ -1,13 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { type BrowserContext, chromium, test as base, type Worker } from '@playwright/test'
+import { type BrowserContext, chromium, expect, type Page, test as base, type Worker } from '@playwright/test'
+import type { Reply, Request } from '../../extension/src/shared/messages.ts'
 import { startServer } from './server.ts'
 
-type Browser = { context: BrowserContext; worker: Worker; server: Awaited<ReturnType<typeof startServer>> }
+type Browser = { context: BrowserContext; worker: Worker; server: Awaited<ReturnType<typeof startServer>>; downloads: string }
 
 export async function launch(locale = 'en-US', extension = resolve('dist/extension')): Promise<Browser & { close(): Promise<void> }> {
   const profile = mkdtempSync(join(tmpdir(), 'nahual-e2e-'))
+  const downloads = join(profile, 'downloads')
+  mkdirSync(join(profile, 'Default'))
+  writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false } }))
   const server = await startServer()
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.NAHUAL_BROWSER,
@@ -15,16 +19,19 @@ export async function launch(locale = 'en-US', extension = resolve('dist/extensi
     headless: !process.env.NAHUAL_WINDOW,
     locale,
     viewport: { width: 1000, height: 800 },
-    acceptDownloads: true,
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--lang=${locale}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
   })
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 5_000 }))
+  // The automation protocol would ignore the name the extension chooses.
+  const session = await context.newCDPSession(context.pages()[0]!)
+  await session.send('Browser.setDownloadBehavior', { behavior: 'default' })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const close = async () => {
     await context.close()
     await server.close()
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
   }
-  return { context, worker, server, close }
+  return { context, worker, server, downloads, close }
 }
 
 /** One browser per test file and worker process: starting it is the slow part. */
@@ -45,4 +52,44 @@ export const test = base.extend<{ context: BrowserContext }, { browserWithExtens
   },
 })
 
-export { expect } from '@playwright/test'
+export { expect }
+
+/** Sends a message to the service worker from the page, as the content script does. */
+export async function ask(worker: Worker, page: Page, request: Request): Promise<Reply> {
+  return worker.evaluate(
+    async ([url, request]) => {
+      const tab = (await chrome.tabs.query({})).find((t) => t.url === url)
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: tab!.id! },
+        func: (request) => chrome.runtime.sendMessage(request),
+        args: [request],
+      })
+      return frame!.result as Reply
+    },
+    [page.url(), request] as const,
+  )
+}
+
+/** The image on the clipboard: its types, size and first pixel. */
+export async function clipboard(page: Page) {
+  await page.bringToFront()
+  return page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read()
+    const types = [...item!.types]
+    if (types.includes('image/svg+xml')) return { types, svg: await (await item!.getType('image/svg+xml')).text() }
+    if (!types.includes('image/png')) return { types }
+    const bitmap = await createImageBitmap(await item!.getType('image/png'))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const g = canvas.getContext('2d')!
+    g.drawImage(bitmap, 0, 0)
+    return { types, w: bitmap.width, h: bitmap.height, first: [...g.getImageData(0, 0, 1, 1).data] }
+  })
+}
+
+/** Waits for the next finished download and gives its name and bytes. */
+export async function download(downloads: string, name: string): Promise<Buffer> {
+  const path = join(downloads, name)
+  await expect.poll(() => existsSync(path), { message: `${name} downloaded` }).toBe(true)
+  await expect.poll(() => statSync(path).size).toBeGreaterThan(0)
+  return readFileSync(path)
+}

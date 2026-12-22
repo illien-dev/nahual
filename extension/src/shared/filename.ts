@@ -21,6 +21,8 @@ function stem(url: string, max: number): string {
   name = name
     .replace(KNOWN, '')
     .replace(/[\x00-\x1f\x7f<>:"/\\|?*]+/g, ' ')
+    // Browsers refuse names with a tilde that could be a short Windows path.
+    .replace(/~/g, '_')
     .slice(0, max)
     .toWellFormed()
     .replace(/\uFFFD$/, '')

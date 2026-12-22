@@ -3,64 +3,78 @@
  * It closes itself when nobody has asked for anything in a while.
  */
 import { MIME, resolve } from '../shared/formats.ts'
+import { fetchImage } from '../shared/fetch.ts'
 import type { Failure } from '../shared/messages.ts'
 import { sniff } from '../shared/sniff.ts'
 import type { EncodeReply, EncodeRequest } from './encode.worker.ts'
 import type { EngineReply, EngineRequest, RunRequest } from './protocol.ts'
 
-const ACCEPT = 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'
 const IDLE = Number(new URLSearchParams(location.search).get('idle') ?? 30_000)
 
 type Outcome = Omit<EngineReply, 'id'>
+type Task = { key: string; group: string; stop: AbortController; outcome: Promise<Outcome> }
 
 let source: { url: string; blob: Blob } | undefined
 let result: { key: string; outcome: Outcome } | undefined
 let spare: Worker | undefined
-const running = new Map<string, AbortController>()
+const running = new Set<Task>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let hrefs: string[] = []
 
 navigator.serviceWorker.addEventListener('message', async ({ data }: MessageEvent<EngineRequest>) => {
   clearTimeout(timer)
-  running.get(data.group)?.abort()
   if (data.op === 'run') {
-    const outcome = await run(data)
+    const outcome = await start(data)
     ;(await navigator.serviceWorker.ready).active?.postMessage({ id: data.id, ...outcome } satisfies EngineReply)
-  }
+  } else stopGroup(data.group)
   clearTimeout(timer)
   if (!running.size) timer = setTimeout(() => close(), IDLE)
 })
 navigator.serviceWorker.startMessages()
 
-async function run(request: RunRequest): Promise<Outcome> {
-  const { group, url, choice, picked, copy, view } = request
-  const key = JSON.stringify([url, choice, picked, copy, view])
-  if (result?.key === key) return result.outcome
+function stopGroup(group: string, except?: Task) {
+  for (const task of running) if (task.group === group && task !== except) task.stop.abort()
+}
+
+/** The same conversion runs once: a click takes over the one that was measuring the size. */
+function start(request: RunRequest): Promise<Outcome> {
+  const { group, url, choice, picked, view } = request
+  const key = JSON.stringify([url, choice, picked, choice.fmt === 'PNG' && request.copy, view])
+  const same = [...running].find((task) => task.key === key)
+  stopGroup(group, same)
+  if (same) {
+    same.group = group
+    return same.outcome
+  }
+  if (result?.key === key) return Promise.resolve(result.outcome)
   const stop = new AbortController()
-  running.set(group, stop)
+  const task: Task = { key, group, stop, outcome: run(request, stop.signal) }
+  running.add(task)
+  return task.outcome.then((outcome) => {
+    running.delete(task)
+    if (!outcome.error) result = { key, outcome }
+    return outcome
+  })
+}
+
+async function run({ url, choice, picked, copy, view }: RunRequest, signal: AbortSignal): Promise<Outcome> {
   try {
-    const blob = await download(url, stop.signal)
+    const blob = await download(url, signal)
     const original = sniff(await blob.slice(0, 4096).bytes())
     if (!original) return { error: 'type' }
     const job = resolve(choice, original, picked)
     const typed = blob.slice(0, blob.size, MIME[original])
-    const made = job.intact ? typed : await encode({ source: original === 'SVG' ? await rasterize(typed, view) : typed, job, copy }, stop.signal)
-    const outcome = { blob: made, href: link(made), fmt: job.fmt, original }
-    result = { key, outcome }
-    return outcome
+    const made = job.intact ? typed : await encode({ source: original === 'SVG' ? await rasterize(typed, view) : typed, job, copy }, signal)
+    return { blob: made, href: link(made), fmt: job.fmt, original }
   } catch (error) {
-    if (stop.signal.aborted) return { error: 'stopped' }
+    if (signal.aborted) return { error: 'stopped' }
     return { error: typeof error === 'string' ? (error as Failure) : 'fetch' }
-  } finally {
-    if (running.get(group) === stop) running.delete(group)
   }
 }
 
 async function download(url: string, signal: AbortSignal): Promise<Blob> {
   if (source?.url === url) return source.blob
-  const response = await fetch(url, { signal, credentials: 'include', headers: { Accept: ACCEPT } })
-  if (!response.ok) throw 'fetch'
-  const blob = await response.blob()
+  const blob = await (await fetchImage(url, signal)).blob()
   source = { url, blob }
   return blob
 }
