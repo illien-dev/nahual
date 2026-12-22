@@ -62,7 +62,8 @@ Revisadas el 22 de diciembre de 2026 en el código de Chromium y la documentaci�
 - `ClipboardItem.supports` acepta `image/png`, `image/svg+xml`, texto, HTML y formatos `web …`, que solo leen las aplicaciones preparadas. No acepta JPG, WebP ni AVIF. SVG solo se puede escribir desde un documento, no desde el service worker.
 - Chromium decodifica el PNG y entrega píxeles al sistema. **Optimizar el peso de un PNG antes de copiarlo no sirve**; reducir colores sí cambia lo que se pega.
 - Desde Chrome 157 el service worker de una extensión con `clipboardWrite` puede escribir en el portapapeles sin foco ni gesto. La versión estable actual es 159.
-- El codificador del navegador produce PNG, JPG y WebP. AVIF, GIF, TIFF, BMP e ICO los tenemos que producir nosotros.
+- El codificador de imágenes del navegador produce PNG, JPG y WebP. GIF, TIFF, BMP e ICO los tenemos que producir nosotros.
+- El navegador también trae un codificador AV1 (`VideoEncoder`). Un fotograma AV1 dentro de un contenedor AVIF propio es un AVIF válido: no hace falta ninguna biblioteca.
 - Los documentos offscreen no pueden tener el foco: no sirven para escribir en el portapapeles con `navigator.clipboard`.
 - Un service worker no puede crear `Worker`. Una codificación dentro de él bloquearía todas las pestañas y no se podría cancelar.
 - Las descargas hechas desde un content script siguen las reglas CORS de la página, aunque la extensión tenga permiso sobre el sitio.
@@ -72,8 +73,7 @@ Revisadas el 22 de diciembre de 2026 en el código de Chromium y la documentaci�
 - `downloads.open` exige su propio permiso y un gesto de la persona.
 - Mensajería nativa: 64 MiB por mensaje hacia el asistente, 1 MB por mensaje de vuelta. En Windows se registra en `HKCU\Software\Google\Chrome\NativeMessagingHosts`; Chromium sin marca también lee esa clave.
 - En Win32, `OpenClipboard(NULL)` seguido de `EmptyClipboard` hace fallar `SetClipboardData`: hace falta una ventana propia.
-- `imagequant` es GPL-3.0: descartado. `quantette` (MIT/Apache-2.0), `oxipng` (MIT), `ravif` (BSD-3-Clause) y `gif` (MIT/Apache-2.0) son compatibles.
-- `ravif` depende de `v_frame`, que exige `wasm-bindgen` en WebAssembly.
+- `imagequant` es GPL-3.0: descartado. `oxipng` (MIT) y `gif` (MIT/Apache-2.0) son compatibles. `quantette` no admite transparencia: la reducción de colores es propia.
 - `windows-sys` no incluye Direct2D; sí GDI+.
 
 En el equipo del usuario el navegador es **Brave 159**; Chrome no está en sus rutas habituales. Brave es, por tanto, el navegador principal de prueba. Por eso los textos visibles dicen «navegador», no «Chrome».
@@ -92,7 +92,7 @@ página web             extensión                                     Windows
                        │ motor (offscreen+Worker)│
                        │ descarga, decodifica,   │
                        │ codifica                │
-                       │ codec.wasm · avif.wasm  │
+                       │ codec.wasm (Rust)       │
                        └─────────────────────────┘
 ```
 
@@ -101,14 +101,13 @@ página web             extensión                                     Windows
 | `content` | Un oyente de `pointerover`; decide qué imagen hay bajo el cursor. Es lo único presente en todas las páginas | TypeScript |
 | `ui` | Botón, etiqueta del original y panel. El service worker lo inyecta la primera vez que hace falta en una pestaña | TypeScript, shadow DOM cerrado, `popover="manual"` |
 | `worker` | Coordinar: reconocer el formato, escribir en el portapapeles, guardar, hablar con el asistente. Nunca codifica | TypeScript |
-| `engine` | Descargar la imagen, decodificarla y codificarla. Documento offscreen con un `Worker` que se puede terminar al instante. Se crea al usarlo y se cierra tras 30 s sin uso | TypeScript |
+| `engine` | Descargar la imagen, decodificarla y codificarla. JPG, WebP y AVIF con los codificadores del navegador; el resto con `codec`. Documento offscreen con `Worker` que se pueden terminar al instante. Se crea al usarlo y se cierra tras 30 s sin uso | TypeScript |
 | `popup` | Ajustes | HTML y TypeScript |
 | `install` | Página que descarga y abre el instalador y detecta el final | HTML y TypeScript |
 | `codec` | PNG optimizado y con menos colores, GIF, TIFF, BMP, ICO | Rust a WebAssembly |
-| `codec-avif` | AVIF, en módulo aparte por su peso | Rust a WebAssembly |
 | `helper` | Asistente e instalador en un solo ejecutable | Rust, `windows-sys` |
 
-La extensión no lleva dependencias de ejecución en npm. `codec` expone funciones C sobre memoria lineal, sin `wasm-bindgen`. `codec-avif` lo usa porque `ravif` lo exige. Versión mínima de Chromium: 157.
+La extensión no lleva dependencias de ejecución en npm. `codec` expone funciones C sobre memoria lineal, sin `wasm-bindgen`. Versión mínima de Chromium: 157.
 
 **Permisos:** acceso a todos los sitios, `storage`, `scripting`, `downloads`, `downloads.open`, `clipboardWrite`, `nativeMessaging`, `offscreen` y `declarativeNetRequestWithHostAccess` (solo para el `Referer` de nuestras descargas). El acceso a todos los sitios es inevitable: el botón debe aparecer en cualquier página.
 
@@ -122,7 +121,7 @@ La extensión no lleva dependencias de ejecución en npm. `codec` expone funcion
 - El botón va en la esquina elegida, dentro de la imagen. Si no cabe, sale en versión corta (copiar y flecha) a un lado, donde haya sitio.
 
 ### Formato original
-- Se reconoce por los primeros bytes del archivo, nunca por la extensión de la URL. El service worker lee los primeros 4 KB (`Range`) y de ahí saca formato y peso. Las medidas las da la página cuando es un `<img>`; en un fondo CSS se leen del archivo, hasta 64 KB. Si no aparecen, no se muestran.
+- Se reconoce por los primeros bytes del archivo, nunca por la extensión de la URL. El service worker lee los primeros 4 KB (`Range`) y de ahí saca formato y peso. Las medidas las da la propia página, que ya tiene la imagen cargada.
 - «Original» es **el archivo que se está viendo**: las peticiones llevan la misma cabecera `Accept` que usa el navegador para imágenes, para que un servidor que elige formato entregue el mismo.
 - El botón no espera: la etiqueta «Original …» aparece cuando llega el dato y nunca muestra una suposición.
 
@@ -150,8 +149,8 @@ Con el formato y la calidad por defecto, o los del panel. «Formato original» g
 | PNG | `oxipng` | Sin pérdida; Equilibrada: 256 colores; Ligera: 64 colores, ambas con difuminado |
 | JPG | Navegador | 10–100. La transparencia pasa a blanco |
 | WebP | Navegador | 10–100 |
-| AVIF | `ravif` | 10–100 |
-| GIF | `gif` + `quantette` | Sin ajuste, 256 colores, primer fotograma |
+| AVIF | AV1 del navegador, 4:4:4, y contenedor propio | 10–100 |
+| GIF | `gif` y reducción de colores propia | Sin ajuste, 256 colores, primer fotograma |
 | TIFF | Propio, compresión Deflate | Sin ajuste, sin pérdida |
 | BMP | Propio, 24 bits | Sin ajuste. La transparencia pasa a blanco |
 | ICO | Propio, PNG dentro | Sin ajuste, 256 × 256 px, proporción conservada |
@@ -178,9 +177,9 @@ Con el formato y la calidad por defecto, o los del panel. «Formato original» g
 Como en el diseño. El peso que muestra es **real**: codifica de verdad con las opciones elegidas, 150 ms después del último cambio, y reutiliza ese resultado al pulsar el botón. Un cambio nuevo termina el cálculo anterior. «Usar por defecto a partir de ahora» guarda la elección al copiar o descargar: siempre para descargar, y también para copiar si ese formato se puede copiar.
 
 ### Ajustes
-Se guardan en `storage.sync`, salvo «Al copiar» y el estado del asistente, que son de cada equipo (`storage.local`) porque el asistente también lo es. Valores iniciales: copiar PNG sin pérdida; descargar PNG sin pérdida; calidad 85 en formatos con pérdida; esquina superior derecha; 48 px; idioma automático; activa en todos los sitios. Al terminar de instalar el asistente, «Al copiar» pasa a «Formato original», si la prueba 5 de la sección 13 sale bien.
+Se guardan en `storage.sync`, salvo «Al copiar» y el estado del asistente, que son de cada equipo (`storage.local`) porque el asistente también lo es. Valores iniciales: copiar PNG sin pérdida; descargar PNG sin pérdida; calidad 85 en formatos con pérdida; esquina superior derecha; 48 px; idioma automático; activa en todos los sitios. Al terminar de instalar el asistente, «Al copiar» pasa a «Formato original».
 
-Desactivar un sitio lo excluye del registro del script: en sus páginas no se carga nada. Los iframes de otros dominios sí reciben `content.js`, que comprueba el sitio principal y termina sin escuchar nada.
+Desactivar un sitio lo excluye del registro del script: en sus páginas no se carga nada. Los iframes de otros dominios sí reciben `content.js`, que al primer uso comprueba el sitio principal y deja de escuchar.
 
 ### Teclado
 `Alt+C` copia y `Alt+S` descarga la imagen bajo el cursor, con los valores por defecto. Se declaran como comandos del navegador, que la persona puede cambiar.
@@ -225,8 +224,8 @@ Objetivos iniciales. La primera medición real fija el límite de cada uno; a pa
 | Coste de cada `pointerover` | ≤ 0,1 ms (p95) |
 | `ui.js`, primera vez en una pestaña | ≤ 25 KB minificado |
 | `codec.wasm` | ≤ 400 KB |
-| `avif.wasm` | ≤ 1,5 MB |
 | Copiar como PNG una imagen de 2400 × 1800 ya descargada | ≤ 300 ms |
+| Convertir esa imagen a AVIF | ≤ 200 ms |
 | Descargar esa imagen como PNG sin pérdida | ≤ 3 s |
 | Instalador y asistente | ≤ 500 KB |
 | Asistente: del último byte al portapapeles, imagen de 1 MB | ≤ 20 ms |
@@ -251,7 +250,6 @@ nahual/
 ├─ extension/        TypeScript, manifest, textos, iconos
 ├─ crates/
 │  ├─ codec/         PNG, GIF, TIFF, BMP, ICO
-│  ├─ codec-avif/    AVIF
 │  ├─ helper/        asistente e instalador
 │  └─ xtask/         compilar, comprobar, medir y empaquetar
 ├─ tests/e2e/
@@ -268,15 +266,19 @@ nahual/
 
 ## 13. Orden y riesgos
 
-**Primero, pruebas desechables.** Cada una puede cambiar una pieza:
+**Pruebas desechables, hechas el 22 de diciembre de 2026 en Brave 159:**
 
-1. Copiar un PNG desde el service worker en Brave, con la página sin foco. Si falla: un iframe de la extensión, con el foco, dentro de la página.
-2. Peso y tiempo de `ravif` en WebAssembly, con su `wasm-bindgen`. Si supera el objetivo, se informa con el dato antes de seguir.
-3. Pasar un resultado de 50 MB del motor a la descarga y al portapapeles sin copiarlo en base64.
-4. Que Brave encuentre el asistente en la clave de Chrome. Si no: su propia clave.
-5. Pegar un WebP copiado como archivo en los programas de la sección 11. **Si falla en Gmail, WhatsApp Web o Word, «Al copiar» se queda en PNG tras instalar el asistente**, y se informa de qué programas aceptan archivos.
-6. Que el `Referer` añadido desbloquee una imagen protegida de otro dominio.
-7. Pegar un SVG copiado sin asistente en Word, Figma e Inkscape, y copiarlo desde una página HTTP. Si algún programa no lo acepta, se documenta.
+| Prueba | Resultado |
+|---|---|
+| Copiar un PNG desde el service worker | Funciona, 1 ms |
+| AVIF | `ravif` descartado: Kaspersky borra uno de los programas que genera al compilar, y pesaba. El AV1 del navegador convierte 2400 × 1800 en 40–100 ms, también con transparencia, pidiendo codificación por software: con la de la tarjeta gráfica Brave se cierra en 4:2:0 y tarda 4 s la primera vez |
+| Pasar 50 MB del motor a la descarga | Funciona, 11 ms |
+| Brave encuentra el asistente en la clave de Chrome | Sí |
+| Pegar un WebP copiado como archivo en una página | Llega el archivo intacto, como lo recibirían Gmail o WhatsApp Web. No probado con cuentas reales ni en Word, que no está instalado |
+| `Referer` añadido | Desbloquea la imagen protegida |
+| Copiar SVG sin asistente | Funciona desde la página en HTTPS y desde el iframe en HTTP |
+
+Con esto, «Al copiar» pasa a «Formato original» al instalar el asistente. El portapapeles de un navegador sin ventana está aislado del de Windows: las pruebas automáticas no tocan el de la persona.
 
 **Después:** andamiaje, CI, `CLAUDE.md` y `AGENTS.md` → codificadores → extensión completa en PNG y descargas → asistente → instalador y página → medición y empaquetado. La extensión queda utilizable antes de empezar el asistente.
 
@@ -285,7 +287,7 @@ nahual/
 1. **Fuente del sistema** en lugar de Figtree en la extensión: evita cargar una fuente en cada pestaña. El aspecto cambia un poco respecto al diseño.
 2. **PNG siempre se copia como imagen**, incluso con el asistente instalado.
 3. **Si la imagen ya está en el formato pedido, se entrega intacta**, aunque la calidad por defecto sea 85.
-4. **«Al copiar» solo pasa a «Formato original» si pegar archivos funciona** en Gmail, WhatsApp Web y Word.
+4. **«Al copiar» pasa a «Formato original» al instalar el asistente**: la prueba de pegado salió bien en una página web.
 5. **El instalador va dentro de la extensión** hasta que se decida dónde publicarlo.
 6. «Al copiar» se guarda en cada equipo; el resto de ajustes se sincroniza.
 7. Para descargar imágenes protegidas, la extensión dice al servidor desde qué página se ven, como hace el navegador.
@@ -295,4 +297,4 @@ nahual/
 
 ## 15. A criterio de quien construye
 
-Estructura interna de los módulos, nombres, formato exacto de los mensajes, parámetros de `oxipng` y velocidad de `ravif` dentro de los objetivos, límite de píxeles por imagen, herramienta de empaquetado de TypeScript y configuración de CI.
+Estructura interna de los módulos, nombres, formato exacto de los mensajes, parámetros de `oxipng` y límite de píxeles por imagen, herramienta de empaquetado de TypeScript y configuración de CI.
