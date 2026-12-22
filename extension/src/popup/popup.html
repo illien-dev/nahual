@@ -7,9 +7,9 @@
   main {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 16px;
     width: 372px;
-    padding: 20px;
+    padding: 18px 20px;
   }
   .group {
     display: flex;
@@ -77,15 +77,6 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  [type="range"] {
-    flex: 1;
-    min-width: 0;
-    width: 100%;
-    height: 28px;
-    margin: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
   .link {
     padding: 6px 2px;
     background: none;
@@ -128,6 +119,11 @@
   .br span {
     justify-content: flex-end;
   }
+  .bl::after,
+  .br::after {
+    right: 0;
+    left: auto;
+  }
   .bl span,
   .br span {
     align-items: flex-end;
@@ -138,7 +134,7 @@
   .corners [aria-pressed="true"] span::before {
     background: var(--accent);
   }
-  .language select {
+  .language .select {
     flex: 0 1 200px;
   }
   .keys {

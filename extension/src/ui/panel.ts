@@ -2,7 +2,8 @@ import { type Choice, type Format, isLossy, type Level, TARGETS } from '../share
 import { compareText, type Strings, sizeText } from '../shared/i18n.ts'
 import { type Reply, send } from '../shared/messages.ts'
 import { type Settings, saveSettings } from '../shared/settings.ts'
-import { h } from '../shared/dom.ts'
+import { h, icon } from '../shared/dom.ts'
+import { slider } from '../shared/slider.ts'
 import { address, dimensions, type Source } from './source.ts'
 
 const SETTLE = 150
@@ -28,11 +29,21 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
   const formats = h('div', { class: 'formats', role: 'group', 'aria-label': t.format })
   const levels = h('div', { class: 'levels', role: 'group', 'aria-label': t.quality })
   const percent = h('output')
-  const slider = h('input', { type: 'range', min: '10', max: '100', 'aria-label': t.quality })
-  const lossy = h('div', {}, h('div', { class: 'quality' }, t.quality, percent), slider)
+  const quality = slider(
+    { 'aria-label': t.quality },
+    [10, 100, choice.q],
+    (q) => `${q}${t.percent}`,
+    (q) => {
+      choice.q = q
+      picked = true
+      update()
+    },
+  )
+  const lossy = h('div', {}, h('div', { class: 'quality' }, t.quality, percent), quality.el)
   const size = h('p', { class: 'size', 'aria-live': 'polite' }, t.measuring)
   const note = h('p', { class: 'note' })
-  const keep = h('input', { type: 'checkbox' })
+  const keep = h('button', { type: 'button', class: 'keep', role: 'checkbox', 'aria-checked': 'false', click: () => (keep.ariaChecked = String(!kept())) }, h('span', { class: 'box' }, icon('check')), t.keep)
+  const kept = () => keep.ariaChecked === 'true'
   const primary = h('button', { type: 'button' })
   const secondary = h('button', { type: 'button' })
 
@@ -60,12 +71,6 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
         name,
       ),
     )
-  slider.addEventListener('input', () => {
-    choice.q = slider.valueAsNumber
-    picked = true
-    update()
-  })
-
   const canCopy = () => settings.helper || choice.fmt === 'PNG' || choice.fmt === 'SVG'
   const png = (): Choice => ({ ...settings.copy, fmt: 'PNG' })
 
@@ -77,7 +82,7 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
   }
 
   function run(op: 'copy' | 'save', wanted: Choice, byHand: boolean) {
-    if (keep.checked) {
+    if (kept()) {
       // 100 stands for the untouched original here. As a default it would only make other images heavier.
       const chosen: Choice = { ...choice, fmt: choice.fmt === 'SVG' ? 'Original' : choice.fmt, q: picked ? choice.q : settings.save.q }
       saveSettings({ save: chosen, ...(settings.helper || chosen.fmt === 'PNG' ? { copy: chosen } : {}) })
@@ -98,7 +103,7 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
     press(levels, (i) => i === choice.png)
     levels.hidden = fmt !== 'PNG'
     lossy.hidden = !isLossy(fmt)
-    slider.value = String(q)
+    quality.set(q)
     percent.textContent = `${q}${t.percent}`
     primary.textContent = `${canCopy() ? t.copy : t.save} ${fmt}`
     secondary.textContent = canCopy() ? t.save : `${t.copyAs} PNG`
@@ -140,7 +145,7 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
     lossy,
     size,
     note,
-    h('label', { class: 'keep' }, keep, t.keep),
+    keep,
     h('div', { class: 'actions' }, primary, secondary),
   )
   update()

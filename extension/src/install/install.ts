@@ -3,6 +3,7 @@ import { COPY_FORMATS, type Choice } from '../shared/formats.ts'
 import { dictionaries, strings } from '../shared/i18n.ts'
 import { send } from '../shared/messages.ts'
 import { SETUP } from '../shared/name.ts'
+import { select } from '../shared/select.ts'
 import { loadSettings, saveSettings } from '../shared/settings.ts'
 
 type Download = chrome.downloads.DownloadItem
@@ -63,10 +64,17 @@ async function install() {
 }
 
 async function finish() {
-  const { copy } = await loadSettings()
-  const select = h('select', { id: 'format' })
-  for (const fmt of COPY_FORMATS) select.append(h('option', { value: fmt, selected: fmt === copy.fmt }, fmt === 'Original' ? t.sameFormat : fmt))
-  select.addEventListener('change', () => saveSettings({ copy: { ...copy, fmt: select.value as Choice['fmt'] } }))
+  let { copy } = await loadSettings()
+  const change = (fmt: Choice['fmt']) => saveSettings({ copy: (copy = { ...copy, fmt }) })
+  // The person chose it before having the helper.
+  const wanted = new URLSearchParams(location.search).get('format') as Choice['fmt']
+  if (COPY_FORMATS.includes(wanted)) await change(wanted)
+  history.replaceState(null, '', location.pathname)
+
+  const field = h('div')
+  const formats = COPY_FORMATS.map((fmt) => ({ value: fmt, label: fmt === 'Original' ? t.sameFormat : fmt }))
+  const draw = () => field.replaceChildren(select({ id: 'format', 'aria-label': t.onCopy }, formats, copy.fmt, (fmt) => (change(fmt), draw(), document.getElementById('format')!.focus())))
+  draw()
   const close = async () => chrome.tabs.remove((await chrome.tabs.getCurrent())!.id!)
   main.replaceChildren(
     h('span', { class: 'tile done' }, icon('check')),
@@ -75,7 +83,7 @@ async function finish() {
       'div',
       { class: 'card' },
       h('label', { for: 'format' }, t.onCopy),
-      select,
+      field,
       h('span', { class: 'mute' }, t.changeLater),
       h('button', { type: 'button', class: 'primary', click: close }, t.closeTab),
     ),

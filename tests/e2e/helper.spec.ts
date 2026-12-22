@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { Worker } from '@playwright/test'
-import { ask, type Browser, download, expect, launch, settings, test as base, Ui } from './fixtures.ts'
+import { ask, pick, type Browser, download, expect, launch, settings, test as base, Ui } from './fixtures.ts'
 import { fixture } from './server.ts'
 
 const KEY = String.raw`HKCU\Software\Google\Chrome\NativeMessagingHosts\nahual.helper`
@@ -64,9 +64,8 @@ test('the page downloads the installer and changes by itself when it has been in
   execFileSync(join(downloads, 'nahual-setup.exe'), ['--silent'], { env: { ...process.env, LOCALAPPDATA: browser.profile } })
   await expect(page.getByRole('heading', { name: 'All set, the helper is installed' })).toBeVisible()
   expect(await stored(worker)).toMatchObject({ helper: true, copy: { fmt: 'Original' } })
-  const format = page.getByLabel('When copying')
-  await expect(format).toHaveValue('Original')
-  await format.selectOption('JPG')
+  await expect(page.getByRole('combobox', { name: 'When copying' })).toHaveText('Original format')
+  await pick(page, 'When copying', 'JPG')
   await expect.poll(async () => (await stored(worker)).copy.fmt).toBe('JPG')
   const closed = page.waitForEvent('close')
   await page.getByRole('button', { name: 'Close this tab' }).click()
@@ -77,6 +76,11 @@ test('the page goes straight to the end when the helper is there', async ({ page
   await page.goto(new URL('install.html', worker.url()).href)
   await expect(page.getByRole('heading', { name: 'All set, the helper is installed' })).toBeVisible()
   expect(readdirSync(downloads)).toEqual(['nahual-setup.exe'])
+  await expect(page.getByRole('combobox', { name: 'When copying' })).toHaveText('JPG')
+  // The format the person wanted when they were sent here.
+  await page.goto(new URL('install.html?format=AVIF', worker.url()).href)
+  await expect(page.getByRole('combobox', { name: 'When copying' })).toHaveText('AVIF')
+  expect((await stored(worker)).copy.fmt).toBe('AVIF')
 })
 
 test('the button copies the original file', async ({ page, browserWithExtension: { worker, server } }) => {

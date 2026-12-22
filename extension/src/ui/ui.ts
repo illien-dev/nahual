@@ -7,6 +7,7 @@ import { h, icon } from '../shared/dom.ts'
 import { createPanel } from './panel.ts'
 import { type Box, place, placePanel, type Spot } from './place.ts'
 import { address, inspect, readFromPage, type Source } from './source.ts'
+import slider from '../shared/slider.css'
 import css from './style.css'
 import { copySvg } from './svg.ts'
 
@@ -34,7 +35,7 @@ const host = document.createElement(HOST_TAG)
 host.popover = 'manual'
 const root = host.attachShadow({ mode: 'closed' })
 const sheet = new CSSStyleSheet()
-sheet.replaceSync(css)
+sheet.replaceSync(css + slider)
 root.adoptedStyleSheets = [sheet]
 
 let t: Strings
@@ -59,9 +60,7 @@ root.append(bar)
 // The page must not take a click on the button as its own, nor lose the focus to it.
 for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'keydown', 'keyup', 'keypress', 'input', 'change', 'focusin', 'wheel', 'touchstart'])
   host.addEventListener(type, (event) => event.stopPropagation())
-root.addEventListener('mousedown', (event) => {
-  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
-})
+root.addEventListener('mousedown', (event) => event.preventDefault())
 
 function show(found: Found) {
   clearTimeout(leaving)
@@ -130,12 +129,12 @@ const known = (fmt: Choice['fmt']) => (fmt === 'Original' ? (source?.fmt ?? t.or
 function drawButtons() {
   const { copy, save } = shared.settings
   const action = (op: Op, choice: Choice, label: string) =>
-    h('button', { type: 'button', class: op, title: label, 'aria-label': label, click: () => act(op) }, icon(op), known(choice.fmt))
+    h('button', { type: 'button', class: op, 'aria-label': label, click: () => act(op) }, icon(op), known(choice.fmt))
   pill.className = 'pill'
   pill.replaceChildren(
     action('copy', copy, `${t.copyAs} ${known(copy.fmt)}`),
     action('save', save, `${t.saveAs} ${known(save.fmt)}`),
-    h('button', { type: 'button', class: 'more', title: t.more, 'aria-label': t.more, 'aria-expanded': String(!!panel), click: togglePanel }, icon('more')),
+    h('button', { type: 'button', class: 'more', 'aria-label': t.more, 'aria-expanded': String(!!panel), click: togglePanel }, icon('more')),
   )
   chip.hidden = !source
   if (source) chip.replaceChildren(`${t.original} `, h('strong', {}, source.fmt))

@@ -2,7 +2,9 @@ import { h } from '../shared/dom.ts'
 import { type Choice, COPY_FORMATS, isLossy, type Level, TARGETS } from '../shared/formats.ts'
 import { dictionaries, type Strings, strings } from '../shared/i18n.ts'
 import { send } from '../shared/messages.ts'
+import { select } from '../shared/select.ts'
 import { type Corner, loadSettings, type Settings, saveSettings } from '../shared/settings.ts'
+import { slider } from '../shared/slider.ts'
 
 type Kind = 'copy' | 'save'
 
@@ -20,6 +22,8 @@ let t: Strings
 /** Draws everything again and leaves the focus on the same control. */
 async function draw() {
   settings = await loadSettings()
+  // It already shows its new value, and the next key would be lost if it were replaced.
+  if (document.activeElement?.role === 'slider') return
   t = strings(settings.lang, chrome.i18n.getUILanguage())
   document.documentElement.lang = t === dictionaries.es ? 'es' : 'en'
   const focused = document.activeElement?.id
@@ -29,7 +33,6 @@ async function draw() {
 
 const text = (content: string, className = 'label') => h('span', { class: className }, content)
 const link = (label: string, click: () => void) => h('button', { type: 'button', class: 'link', click }, label)
-const option = (value: string, label: string, selected: boolean, disabled = false) => h('option', { value, selected, disabled }, label)
 const show = (url: string) => {
   chrome.tabs.create({ url })
   close()
@@ -50,16 +53,22 @@ function format(kind: Kind) {
   const copy = kind === 'copy'
   const choice = settings[kind]
   const locked = copy && !settings.helper
-  const change = (patch: Partial<Choice>) => saveSettings({ [kind]: { ...choice, ...patch } })
-  const select = h('select', { id: `${kind}-format`, 'aria-label': copy ? t.copyFormat : t.saveFormat })
-  for (const fmt of copy ? COPY_FORMATS : (['Original', ...TARGETS] as const)) select.append(option(fmt, fmt === 'Original' ? t.sameFormat : fmt, fmt === choice.fmt, locked && fmt !== 'PNG'))
-  select.addEventListener('change', () => change({ fmt: select.value as Choice['fmt'] }))
+  const change = (patch: Partial<Choice>) => saveSettings({ [kind]: { ...settings[kind], ...patch } })
+  const install = 'install.html'
+  const formats = (copy ? COPY_FORMATS : (['Original', ...TARGETS] as const)).map((fmt) => ({
+    value: fmt,
+    label: fmt === 'Original' ? t.sameFormat : fmt,
+    ...(locked && fmt !== 'PNG' && { group: os === 'win' ? t.withHelper : t.onlyWindows, disabled: os !== 'win' }),
+  }))
+  const list = select({ id: `${kind}-format`, 'aria-label': copy ? t.copyFormat : t.saveFormat }, formats, choice.fmt, (fmt) =>
+    locked ? show(chrome.runtime.getURL(`${install}?format=${fmt}`)) : change({ fmt }),
+  )
 
-  const group = h('div', { class: 'group' }, text(copy ? t.onCopy : t.onSave), h('div', { class: 'row fields' }, select, quality(kind, choice, change)))
+  const group = h('div', { class: 'group' }, text(copy ? t.onCopy : t.onSave), h('div', { class: 'row fields' }, list, quality(kind, choice, change)))
   if (locked)
     group.append(
       os === 'win'
-        ? h('div', { class: 'row mute' }, t.needsHelper, link(t.install, () => show(chrome.runtime.getURL('install.html'))))
+        ? h('div', { class: 'row mute' }, t.needsHelper, link(t.install, () => show(chrome.runtime.getURL(install))))
         : text(t.windowsOnly, 'mute'),
     )
   return group
@@ -68,21 +77,21 @@ function format(kind: Kind) {
 function quality(kind: Kind, { fmt, q, png }: Choice, change: (patch: Partial<Choice>) => void) {
   const props = { id: `${kind}-quality`, 'aria-label': kind === 'copy' ? t.copyQuality : t.saveQuality }
   if (fmt === 'PNG') {
-    const select = h('select', props, ...[t.lossless, t.balanced, t.light].map((name, i) => option(String(i), name, i === png)))
-    select.addEventListener('change', () => change({ png: Number(select.value) as Level }))
-    return select
+    const levels = [t.lossless, t.balanced, t.light].map((label, i) => ({ value: String(i), label }))
+    return select(props, levels, String(png), (level) => change({ png: Number(level) as Level }))
   }
   if (!isLossy(fmt)) return text(fmt === 'Original' ? t.notRecompressed : t.noQuality, 'mute')
-  return h('div', { class: 'quality' }, ...slider(props, [10, 100, q], t.percent, (q) => change({ q })))
+  return h('div', { class: 'quality' }, ...range(props, [10, 100, q], t.percent, (q) => change({ q })))
 }
 
-/** Saves when it is released: synced settings accept a limited number of writes. */
-function slider(props: Record<string, string>, [min, max, value]: [number, number, number], unit: string, save: (value: number) => void) {
-  const input = h('input', { ...props, type: 'range', min: String(min), max: String(max), value: String(value) })
-  const output = h('output', {}, `${value}${unit}`)
-  input.addEventListener('input', () => (output.textContent = `${input.value}${unit}`))
-  input.addEventListener('change', () => save(input.valueAsNumber))
-  return [input, output] as const
+function range(props: { id: string; 'aria-label': string }, limits: readonly [number, number, number], unit: string, save: (value: number) => void) {
+  const show = (value: number) => `${value}${unit}`
+  const output = h('output', {}, show(limits[2]))
+  const { el } = slider(props, limits, show, (value, done) => {
+    output.textContent = show(value)
+    if (done) save(value)
+  })
+  return [el, output] as const
 }
 
 function position() {
@@ -92,8 +101,7 @@ function position() {
       {
         type: 'button',
         id: corner,
-        class: corner,
-        title: t[corner],
+        class: `tip ${corner}`,
         'aria-label': t[corner],
         'aria-pressed': String(corner === settings.corner),
         click: () => saveSettings({ corner }),
@@ -105,16 +113,14 @@ function position() {
 }
 
 function minimum() {
-  const [input, output] = slider({ id: 'min', 'aria-label': t.minSize }, [16, 200, settings.min], ' px', (min) => saveSettings({ min }))
+  const [input, output] = range({ id: 'min', 'aria-label': t.minSize }, [16, 200, settings.min], ' px', (min) => saveSettings({ min }))
   return h('div', {}, h('div', { class: 'row label' }, t.ignore, output), input)
 }
 
 function language() {
   const automatic = `${t.automatic} (${strings('auto', chrome.i18n.getUILanguage()) === dictionaries.es ? t.spanish : t.english})`
-  const select = h('select', { id: 'language', 'aria-label': t.language })
-  for (const [value, name] of [['auto', automatic], ['en', 'English'], ['es', 'Español']] as const) select.append(option(value, name, value === settings.lang))
-  select.addEventListener('change', () => saveSettings({ lang: select.value as Settings['lang'] }))
-  return h('div', { class: 'row language' }, text(t.language), select)
+  const languages = [{ value: 'auto', label: automatic }, { value: 'en', label: 'English' }, { value: 'es', label: 'Español' }] as const
+  return h('div', { class: 'row language' }, text(t.language), select<Settings['lang']>({ id: 'language', 'aria-label': t.language }, [...languages], settings.lang, (lang) => saveSettings({ lang })))
 }
 
 function keys() {

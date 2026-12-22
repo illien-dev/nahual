@@ -37,6 +37,8 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 - Inglés por defecto, español por detección, opción manual.
 - El diseño visual enlazado arriba.
 - SVG es un formato válido siempre que sea posible.
+- Ningún control genérico del navegador: listas, deslizadores, casillas y globos de ayuda son propios. `tests/unit/controls.test.ts` lo comprueba.
+- Sin el asistente, los demás formatos de copia se ven en su propio grupo y llevan a instalarlo con ese formato ya elegido.
 
 ## 4. Enfoques considerados
 

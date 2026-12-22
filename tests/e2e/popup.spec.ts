@@ -1,5 +1,5 @@
 import type { BrowserContext, Page, Worker } from '@playwright/test'
-import { expect, launch, settings, test, Ui } from './fixtures.ts'
+import { expect, launch, pick, settings, test, Ui } from './fixtures.ts'
 
 /** Opens the popup in a tab, as if it were over `page`. The automation protocol does not reach the real one. */
 async function popup(context: BrowserContext, worker: Worker, page?: Page): Promise<Page> {
@@ -8,7 +8,7 @@ async function popup(context: BrowserContext, worker: Worker, page?: Page): Prom
   await popup.addInitScript((tab) => {
     chrome.tabs.query = (async () => [tab]) as never
   }, tab)
-  await popup.setViewportSize({ width: 372, height: 700 })
+  await popup.setViewportSize({ width: 372, height: 600 })
   await popup.goto(new URL('popup.html', worker.url()).href)
   await popup.locator('main > *').first().waitFor()
   return popup
@@ -22,15 +22,17 @@ test.beforeEach(({ browserWithExtension: { worker } }) => settings(worker))
 test('the format and quality for downloads are saved and used', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page(`<img id=t src="${server.img('img/photo.jpg')}" style="${IMAGE}">`))
   const panel = await popup(context, worker, page)
-  await panel.getByLabel('Format when downloading').selectOption('WebP')
-  const quality = panel.getByLabel('Quality when downloading')
-  await quality.fill('60')
+  await pick(panel, 'Format when downloading', 'WebP')
+  const quality = panel.getByRole('slider', { name: 'Quality when downloading' })
+  await quality.focus()
+  for (const key of ['PageDown', 'PageDown', 'ArrowLeft', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) await panel.keyboard.press(key)
+  await expect(quality).toHaveAttribute('aria-valuetext', '60%')
   await expect(panel.getByText('60%')).toBeVisible()
   await expect.poll(async () => (await stored(worker)).save).toEqual({ fmt: 'WebP', q: 60, png: 0 })
-  await panel.getByLabel('Format when downloading').selectOption('PNG')
-  await panel.getByLabel('Quality when downloading').selectOption('Small')
+  await pick(panel, 'Format when downloading', 'PNG')
+  await pick(panel, 'Quality when downloading', 'Small')
   await expect.poll(async () => (await stored(worker)).save).toEqual({ fmt: 'PNG', q: 60, png: 2 })
-  await panel.getByLabel('Format when downloading').selectOption('Original')
+  await pick(panel, 'Format when downloading', 'Original format')
   await expect(panel.getByText('Not recompressed')).toBeVisible()
   await panel.close()
   const ui = new Ui(worker, page)
@@ -38,14 +40,27 @@ test('the format and quality for downloads are saved and used', async ({ page, c
   await expect.poll(() => ui.names()).toEqual(['Copy as PNG', 'Download as JPG', 'More formats and quality'])
 })
 
-test('without the helper only PNG can be the copy format, and it can be installed', async ({ page, context, browserWithExtension: { worker, server } }) => {
+test('without the helper the other copy formats lead to it', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page('text'))
   const panel = await popup(context, worker, page)
-  const format = panel.getByLabel('Format when copying')
-  await expect(format.locator('option:not([disabled])')).toHaveText(['PNG'])
   await expect(panel.getByText('Other formats need the helper app.')).toBeVisible()
-  await panel.getByLabel('Quality when copying').selectOption('Balanced')
+  await pick(panel, 'Quality when copying', 'Balanced')
   await expect.poll(async () => (await stored(worker)).copy).toEqual({ fmt: 'PNG', q: 85, png: 1 })
+  await panel.getByRole('combobox', { name: 'Format when copying' }).click()
+  await expect(panel.getByRole('option').first()).toHaveText('PNG')
+  const others = panel.getByRole('group', { name: 'Need the helper app' }).getByRole('option')
+  await expect(others).toHaveText(['Original format', 'JPG', 'WebP', 'AVIF', 'GIF', 'TIFF', 'BMP', 'ICO'])
+  const install = context.waitForEvent('page')
+  await others.getByText('WebP').click()
+  const tab = await install
+  expect(tab.url()).toMatch(/\/install\.html\?format=WebP$/)
+  await tab.close()
+  expect((await stored(worker)).copy.fmt, 'it still cannot be copied').toBe('PNG')
+})
+
+test('the helper can be installed from its own link', async ({ page, context, browserWithExtension: { worker, server } }) => {
+  await page.goto(server.page('text'))
+  const panel = await popup(context, worker, page)
   const install = context.waitForEvent('page')
   await panel.getByRole('button', { name: 'Install' }).click()
   const tab = await install
@@ -53,19 +68,64 @@ test('without the helper only PNG can be the copy format, and it can be installe
   await tab.close()
 })
 
+test('with the helper every format can be chosen for copying', async ({ page, context, browserWithExtension: { worker, server } }) => {
+  await settings(worker, {}, { helper: true })
+  await page.goto(server.page('text'))
+  const panel = await popup(context, worker, page)
+  // Opening it asks for the helper, which is missing here.
+  await expect(panel.getByText('Other formats need the helper app.')).toBeVisible()
+  await worker.evaluate(() => chrome.storage.local.set({ helper: true }))
+  await expect(panel.getByText('Other formats need the helper app.')).toBeHidden()
+  await pick(panel, 'Format when copying', 'TIFF')
+  await expect.poll(async () => (await stored(worker)).copy.fmt).toBe('TIFF')
+  await expect(panel.getByRole('combobox', { name: 'Format when copying' })).toHaveText('TIFF')
+})
+
+for (const lang of ['en', 'es'] as const)
+  test(`everything fits in the window of the browser without scrolling (${lang})`, async ({ page, context, browserWithExtension: { worker, server } }) => {
+    await settings(worker, { lang })
+    await page.goto(server.page('text'))
+    const panel = await popup(context, worker, page)
+    const { width, height } = await panel.evaluate(() => ({ width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }))
+    expect(width).toBe(372)
+    // The browser does not make these windows any taller.
+    expect(await panel.evaluate(() => document.querySelector('main')!.offsetHeight)).toBeLessThanOrEqual(600)
+    expect(height).toBeLessThanOrEqual(600)
+    const lists = panel.getByRole('combobox')
+    expect(await lists.count()).toBe(5)
+    for (const list of await lists.all()) {
+      await list.click()
+      const box = (await panel.getByRole('listbox').boundingBox())!
+      const button = (await list.boundingBox())!
+      expect(box.y >= button.y + button.height || box.y + box.height <= button.y, 'next to its button').toBe(true)
+      expect(Math.min(box.x, box.y, 372 - box.x - box.width, 600 - box.y - box.height)).toBeGreaterThanOrEqual(0)
+      await panel.keyboard.press('Escape')
+      await expect(panel.getByRole('listbox')).toBeHidden()
+    }
+  })
+
 test('the position and the smallest size are saved and used', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page(`<img id=t src="${server.img('img/photo.jpg')}" style="width:400px;height:150px;display:block">`))
   const panel = await popup(context, worker, page)
   await panel.getByRole('button', { name: 'Bottom left' }).click()
   await expect(panel.getByRole('button', { name: 'Bottom left' })).toHaveAttribute('aria-pressed', 'true')
-  await panel.getByLabel('Minimum image size').fill('160')
+  const size = panel.getByRole('slider', { name: 'Minimum image size' })
+  const box = (await size.boundingBox())!
+  await panel.mouse.move(box.x + 60, box.y + box.height / 2)
+  await panel.mouse.down()
+  await panel.mouse.move(box.x + box.width + 50, box.y - 40, { steps: 3 })
+  await expect(panel.getByText('200 px')).toBeVisible()
+  expect((await stored(worker)).min, 'saved when released').toBeUndefined()
+  await panel.mouse.up()
+  await expect.poll(() => stored(worker)).toMatchObject({ min: 200 })
+  for (let i = 0; i < 4; i++) await panel.keyboard.press('PageDown')
   await expect(panel.getByText('160 px')).toBeVisible()
   await expect.poll(() => stored(worker)).toMatchObject({ corner: 'bl', min: 160 })
   const ui = new Ui(worker, page)
   await page.mouse.move(200, 100)
   await page.waitForTimeout(250)
   expect(await ui.snapshot()).toBeNull()
-  await panel.getByLabel('Minimum image size').fill('100')
+  for (let i = 0; i < 6; i++) await panel.keyboard.press('PageDown')
   await expect.poll(() => stored(worker)).toMatchObject({ min: 100 })
   await panel.close()
   await ui.hover('#t')
@@ -75,13 +135,13 @@ test('the position and the smallest size are saved and used', async ({ page, con
 test('the language changes at once', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page('text'))
   const panel = await popup(context, worker, page)
-  await expect(panel.getByLabel('Language')).toHaveValue('auto')
-  await expect(panel.getByLabel('Language').locator('option').first()).toHaveText('Automatic (English)')
-  await panel.getByLabel('Language').selectOption('es')
+  await expect(panel.getByRole('combobox', { name: 'Language' })).toHaveText('Automatic (English)')
+  await pick(panel, 'Language', 'Español')
   await expect(panel.getByText('Al descargar', { exact: true })).toBeVisible()
   await expect(panel.locator('html')).toHaveAttribute('lang', 'es')
-  await expect(panel.getByLabel('Idioma').locator('option').first(), 'the browser still speaks English').toHaveText('Automático (inglés)')
-  await panel.getByLabel('Idioma').selectOption('auto')
+  await expect(panel.getByRole('combobox', { name: 'Idioma' })).toHaveText('Español')
+  // The browser still speaks English.
+  await pick(panel, 'Idioma', 'Automático (inglés)')
   await expect(panel.getByText('When downloading', { exact: true })).toBeVisible()
 })
 
@@ -125,10 +185,36 @@ test('the shortcuts shown are the ones in the browser', async ({ page, context, 
 test('everything can be used with the keyboard without losing the place', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page('text'))
   const panel = await popup(context, worker, page)
-  await panel.getByLabel('Format when downloading').focus()
+  const format = panel.getByRole('combobox', { name: 'Format when downloading' })
+  const list = panel.getByRole('listbox')
+  const active = () => format.evaluate((el) => document.getElementById(el.getAttribute('aria-activedescendant') ?? '')?.textContent)
+  await format.focus()
   await panel.keyboard.press('ArrowDown')
+  await expect(list).toBeVisible()
+  await expect(format).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(active).toBe('PNG')
+  await panel.keyboard.press('ArrowDown')
+  await expect.poll(active).toBe('JPG')
+  await panel.keyboard.press('Enter')
+  await expect(list).toBeHidden()
   await expect.poll(async () => (await stored(worker)).save?.fmt).toBe('JPG')
-  await expect(panel.getByLabel('Format when downloading')).toBeFocused()
+  await expect(format).toHaveText('JPG')
+  await expect(format).toBeFocused()
+
+  // A letter goes to its format, and Escape leaves everything as it was.
+  await panel.keyboard.press('Space')
+  await panel.keyboard.press('t')
+  await expect.poll(active).toBe('TIFF')
+  await panel.keyboard.press('End')
+  await expect.poll(active).toBe('ICO')
+  await panel.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await expect(format).toHaveText('JPG')
+  await panel.keyboard.press('Space')
+  await panel.keyboard.press('w')
+  await panel.keyboard.press('Space')
+  await expect.poll(async () => (await stored(worker)).save?.fmt).toBe('WebP')
+  await expect(list).toBeHidden()
 })
 
 test('the popup is in Spanish in a browser in Spanish', async () => {
@@ -136,7 +222,7 @@ test('the popup is in Spanish in a browser in Spanish', async () => {
   try {
     const panel = await popup(context, worker)
     await expect(panel.getByText('Al copiar', { exact: true })).toBeVisible()
-    await expect(panel.getByLabel('Idioma').locator('option').first()).toHaveText('Automático (español)')
+    await expect(panel.getByRole('combobox', { name: 'Idioma' })).toHaveText('Automático (español)')
   } finally {
     await close()
   }

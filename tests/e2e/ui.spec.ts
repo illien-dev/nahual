@@ -419,3 +419,12 @@ for (const [name, html, hide] of [
     const told = server.log.filter((r) => r.url.includes(path) && r.headers.referer)
     expect(told.length).toBe(hide ? 1 : 0)
   })
+
+test('each button says what it does after a moment', async ({ page, browserWithExtension: { worker, server } }) => {
+  const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`), worker)
+  await ui.hover('#t')
+  await ui.expect({ chip: 'Original WebP', tip: '' })
+  const { x, y } = await ui.control('Download as PNG')
+  await page.mouse.move(x, y)
+  await ui.expect({ tip: 'Download as PNG' })
+})
