@@ -6,7 +6,7 @@ import { MIME, resolve } from '../shared/formats.ts'
 import { fetchImage } from '../shared/fetch.ts'
 import type { Failure } from '../shared/messages.ts'
 import { sniff } from '../shared/sniff.ts'
-import type { EncodeReply, EncodeRequest } from './encode.worker.ts'
+import type { Encoded, EncodeReply, EncodeRequest } from './encode.worker.ts'
 import type { EngineReply, EngineRequest, RunRequest } from './protocol.ts'
 
 const IDLE = Number(new URLSearchParams(location.search).get('idle') ?? 30_000)
@@ -64,8 +64,8 @@ async function run({ url, choice, picked, copy, view }: RunRequest, signal: Abor
     if (!original) return { error: 'type' }
     const job = resolve(choice, original, picked)
     const typed = blob.slice(0, blob.size, MIME[original])
-    const made = job.intact ? typed : await encode({ source: original === 'SVG' ? await rasterize(typed, view) : typed, job, copy }, signal)
-    return { blob: made, href: link(made), fmt: job.fmt, original }
+    const { blob: made, white } = job.intact ? { blob: typed } : await encode({ source: original === 'SVG' ? await rasterize(typed, view) : typed, job, copy }, signal)
+    return { blob: made, href: link(made), fmt: job.fmt, original, ...(white && { white }) }
   } catch (error) {
     if (signal.aborted) return { error: 'stopped' }
     return { error: typeof error === 'string' ? (error as Failure) : 'fetch' }
@@ -87,7 +87,7 @@ function link(blob: Blob): string {
   return href
 }
 
-function encode(request: EncodeRequest, signal: AbortSignal): Promise<Blob> {
+function encode(request: EncodeRequest, signal: AbortSignal): Promise<Encoded> {
   signal.throwIfAborted()
   const worker = spare ?? new Worker('encode.js')
   spare = undefined
@@ -104,7 +104,7 @@ function encode(request: EncodeRequest, signal: AbortSignal): Promise<Blob> {
       if ('blob' in data) {
         spare?.terminate()
         spare = worker
-        resolve(data.blob)
+        resolve(data)
       } else {
         // The codec does not survive a failure such as running out of memory.
         worker.terminate()

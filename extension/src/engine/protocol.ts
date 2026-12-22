@@ -24,5 +24,7 @@ export type EngineReply = {
   href?: string
   fmt?: Format
   original?: Format
+  /** Transparent areas were filled with white. */
+  white?: boolean
   error?: Failure
 }

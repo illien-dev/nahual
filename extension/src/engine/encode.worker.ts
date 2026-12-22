@@ -4,7 +4,8 @@ import { avif } from './avif.ts'
 import { codec } from './codec.ts'
 
 export type EncodeRequest = { source: Blob | ImageBitmap; job: Job; copy: boolean }
-export type EncodeReply = { blob: Blob } | { error: Failure }
+export type Encoded = { blob: Blob; white?: boolean }
+export type EncodeReply = Encoded | { error: Failure }
 
 const MAX_PIXELS = 100_000_000
 /** Above this, keeping the exact color of translucent pixels would take too much memory. */
@@ -21,43 +22,55 @@ class Refused extends Error {
 onmessage = async ({ data }: MessageEvent<EncodeRequest>) => {
   let reply: EncodeReply
   try {
-    reply = { blob: await convert(data) }
+    reply = await convert(data)
   } catch (error) {
     reply = { error: error instanceof Refused ? error.reason : 'encode' }
   }
   postMessage(reply)
 }
 
-async function convert({ source, job, copy }: EncodeRequest): Promise<Blob> {
+async function convert({ source, job, copy }: EncodeRequest): Promise<Encoded> {
   const { fmt, q, png } = job
   // Optimizing the file itself keeps its color profile and 16-bit channels.
   if (fmt === 'PNG' && png === 0 && !copy && source instanceof Blob && source.type === MIME.PNG)
-    return blob((await codec('optimize', await source.bytes())).bytes, fmt)
+    return file((await codec('optimize', await source.bytes())).bytes, fmt)
 
   const bitmap = source instanceof Blob ? await decode(source) : source
   const { width: w, height: h } = bitmap
   if (w * h > MAX_PIXELS) throw new Refused('size')
 
+  const opaque = source instanceof Blob && source.type === MIME.JPG
+  const white = (fmt === 'JPG' || fmt === 'BMP') && !opaque && hasAlpha(bitmap)
+
   if (fmt === 'JPG' || fmt === 'WebP') {
     const encoded = await draw(bitmap, w, h, { background: fmt === 'JPG' }).canvas.convertToBlob({ type: MIME[fmt], quality: q / 100 })
     // The browser falls back to PNG when a format cannot hold the size.
     if (encoded.type !== MIME[fmt]) throw new Refused('size')
-    return encoded
+    return { blob: encoded, white }
   }
 
   const [cw, ch] = fmt === 'ICO' ? [256, 256] : [w, h]
-  const opaque = source instanceof Blob && source.type === MIME.JPG
   const context = draw(bitmap, cw, ch, { precise: !opaque && w * h <= MAX_PRECISE })
   const pixels = context.getImageData(0, 0, cw, ch).data
   bitmap.close()
 
-  if (fmt === 'AVIF') return blob(await encodeAvif(pixels, w, h, q), fmt)
-  if (fmt === 'PNG') return blob((await codec(copy && png === 0 ? 'stored' : 'png', pixels, w, h, png)).bytes, fmt)
+  if (fmt === 'AVIF') return file(await encodeAvif(pixels, w, h, q), fmt)
+  if (fmt === 'PNG') return file((await codec(copy && png === 0 ? 'stored' : 'png', pixels, w, h, png)).bytes, fmt)
   if (fmt === 'SVG') throw new Refused('encode')
-  return blob((await codec(fmt.toLowerCase() as 'gif' | 'tiff' | 'bmp' | 'ico', pixels, cw, ch)).bytes, fmt)
+  return file((await codec(fmt.toLowerCase() as 'gif' | 'tiff' | 'bmp' | 'ico', pixels, cw, ch)).bytes, fmt, white)
 }
 
-const blob = (bytes: Uint8Array<ArrayBuffer>, fmt: Job['fmt']) => new Blob([bytes], { type: MIME[fmt] })
+const file = (bytes: Uint8Array<ArrayBuffer>, fmt: Job['fmt'], white = false): Encoded => ({ blob: new Blob([bytes], { type: MIME[fmt] }), white })
+
+/** Looks at a small copy: enough to tell, and a hundred times quicker than reading every pixel. */
+function hasAlpha(bitmap: ImageBitmap): boolean {
+  const [w, h] = [Math.min(256, bitmap.width), Math.min(256, bitmap.height)]
+  const context = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!
+  context.drawImage(bitmap, 0, 0, w, h)
+  const { data } = context.getImageData(0, 0, w, h)
+  for (let i = 3; i < data.length; i += 4) if (data[i]! < 255) return true
+  return false
+}
 
 async function decode(source: Blob): Promise<ImageBitmap> {
   try {

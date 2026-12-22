@@ -1,5 +1,4 @@
 import type { Choice, Format } from './formats.ts'
-import type { Settings } from './settings.ts'
 
 /** From the page, the popup and the install page to the service worker. */
 export type Request =
@@ -9,6 +8,8 @@ export type Request =
   | { op: 'open'; url: string }
   | { op: 'stop' }
   | { op: 'helper' }
+  /** From the clipboard frame: the SVG just requested in this tab. */
+  | { op: 'svg' }
 
 /** From the service worker to the page. */
 export type Command = { op: 'copy' | 'save' }
@@ -24,7 +25,8 @@ export type Failure =
   | 'download'
 
 export type Reply =
-  | { ok: true; fmt?: Format | null; bytes?: number; svg?: string; settings?: Settings; helper?: boolean }
+  /** `white` means transparent areas were filled. */
+  | { ok: true; fmt?: Format | null; bytes?: number; white?: boolean; svg?: string; helper?: boolean }
   | { ok: false; error: Failure }
 
 export const send = (request: Request): Promise<Reply> => chrome.runtime.sendMessage(request)

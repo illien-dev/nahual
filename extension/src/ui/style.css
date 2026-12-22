@@ -1,0 +1,347 @@
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset: 0 auto auto 0 !important;
+  display: block !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible !important;
+  z-index: 2147483647 !important;
+  --bg: #fff;
+  --ink: #16191d;
+  --mute: #59626a;
+  --soft: #edf0f2;
+  --line: #dde2e5;
+  --edge: #cdd4d8;
+  --accent: #0b6e4f;
+  --accent-hover: #085a40;
+  --on: #fff;
+  --hover: #eef1f2;
+  --segment: #fff;
+  --ring: rgba(16, 24, 32, 0.06);
+  --error: #b3261e;
+}
+:host(:not(:popover-open)) {
+  display: none !important;
+}
+@media (prefers-color-scheme: dark) {
+  :host {
+    --bg: #1f2529;
+    --ink: #f1f4f5;
+    --mute: #aeb8be;
+    --soft: #2d353a;
+    --line: #3d474d;
+    --edge: #4b565d;
+    --accent: #4cc596;
+    --accent-hover: #6bd3aa;
+    --on: #06281c;
+    --hover: #343d43;
+    --segment: #4a555c;
+    --ring: rgba(255, 255, 255, 0.1);
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bar,
+.panel {
+  position: fixed;
+  font: 400 14px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  color-scheme: light dark;
+  text-align: start;
+  user-select: none;
+  animation: in 0.16s ease-out;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar.right {
+  flex-direction: row-reverse;
+}
+.bar.column,
+.bar.short {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.bar.right:is(.column, .short) {
+  align-items: flex-end;
+}
+.bar.bottom:is(.column, .short) {
+  flex-direction: column-reverse;
+}
+.pill {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgba(16, 24, 32, 0.22);
+  white-space: nowrap;
+}
+.pill button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.pill button:focus-visible {
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.pill button:hover,
+.pill button[aria-expanded="true"] {
+  background: var(--hover);
+}
+.pill .more svg {
+  width: 16px;
+  transition: transform 0.16s;
+}
+.pill .more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.pill .more {
+  position: relative;
+  padding: 0 14px;
+}
+.pill .more::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+}
+.short .save {
+  display: none;
+}
+.message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  font-weight: 600;
+}
+.pill.done {
+  background: var(--accent);
+  color: var(--on);
+}
+.pill.error {
+  background: var(--error);
+  color: #fff;
+}
+.pill.error button {
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 14px;
+}
+.pill.error button:hover {
+  background: rgba(0, 0, 0, 0.18);
+}
+.icon-busy {
+  animation: turn 0.8s linear infinite;
+}
+.chip {
+  padding: 0 10px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: rgba(16, 24, 32, 0.8);
+  color: #fff;
+  font-size: 13px;
+  line-height: 30px;
+  white-space: nowrap;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 328px;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--ring), 0 20px 56px rgba(16, 24, 32, 0.28);
+}
+.panel > * {
+  flex: none;
+}
+.head,
+.quality,
+.size {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.head span:last-child,
+.size,
+.note {
+  font-size: 13px;
+}
+strong {
+  font-weight: 700;
+}
+.panel strong {
+  color: var(--ink);
+}
+.formats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.formats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--soft);
+  line-height: 1.15;
+}
+.formats .wide {
+  grid-column: 1 / -1;
+}
+.formats button:hover {
+  background: var(--line);
+}
+.formats small {
+  font-size: 11px;
+  font-weight: 500;
+}
+.formats [aria-pressed="true"],
+.formats [aria-pressed="true"]:hover {
+  background: var(--accent);
+  color: var(--on);
+}
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.levels button {
+  height: 38px;
+  border-radius: 8px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.levels [aria-pressed="true"] {
+  background: var(--segment);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(16, 24, 32, 0.18);
+}
+.quality {
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+[type="range"] {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.size {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 28px;
+}
+.size strong {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.size.measuring {
+  opacity: 0.55;
+}
+.note {
+  margin: -8px 0 0;
+  color: var(--mute);
+}
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  white-space: nowrap;
+}
+.actions button:hover {
+  background: var(--hover);
+}
+.actions button:first-child {
+  flex: 1;
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on);
+}
+.actions button:first-child:hover {
+  background: var(--accent-hover);
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .panel {
+    animation: none;
+  }
+}

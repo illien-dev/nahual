@@ -14,6 +14,7 @@ export const fixture = (name: string) => readFileSync(new URL(`../fixtures/${nam
  * - /as/<file>/<name>    the image under a name that says something else
  * - /plain/<file>        a server that ignores Range
  * - /endless/<file>      a server that ignores Range and never finishes
+ * - /once/<file>         only the first time
  * - /login.png           an HTML page with status 200
  * - /missing.png         404
  * - /page?<html>         a page with that body; `csp=1` adds a strict policy
@@ -36,8 +37,13 @@ export async function startServer() {
     log.push({ url: request.url!, headers: request.headers })
     const [, kind, name = ''] = url.pathname.split('/')
     const image = (file: string) => send(fixture(file), TYPES[file.split('.').pop()!] ?? 'application/octet-stream')
+    if (kind === 'favicon.ico') return response.writeHead(204).end()
     if (kind === 'img') return image(decodeURIComponent(name))
     if (kind === 'as') return image(name)
+    if (kind === 'once') {
+      response.setHeader('cache-control', 'no-store')
+      return log.filter((r) => r.url === request.url).length > 1 ? send('gone', 'text/plain', 403) : image(name)
+    }
     if (kind === 'plain' || kind === 'endless') {
       response.writeHead(200, { 'content-type': 'image/jpeg', ...(kind === 'plain' && { 'content-length': fixture(name).length }) })
       response.write(fixture(name))

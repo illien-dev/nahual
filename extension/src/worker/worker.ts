@@ -20,7 +20,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   await injectIntoOpenTabs()
 })
 chrome.storage.onChanged.addListener((changes) => {
-  if (changes.off) registerContent()
+  // Tabs that get it back need the script now; the others ignore a second one.
+  if (changes.off) registerContent().then(injectIntoOpenTabs)
 })
 chrome.commands.onCommand.addListener((op, tab) => {
   if (tab?.id !== undefined) chrome.tabs.sendMessage(tab.id, { op }).catch(() => {})
@@ -29,6 +30,9 @@ chrome.runtime.onMessage.addListener((request: Request, sender, reply: (reply: R
   handle(request, sender).then(reply, () => reply(failed('fetch')))
   return true
 })
+
+/** The SVG each tab is copying, for its clipboard frame. */
+const svgs = new Map<number | undefined, string>()
 
 const failed = (error: Failure): Reply => ({ ok: false, error })
 const pageOf = ({ url, origin }: Sender) => (/^https?:/.test(url ?? '') ? url : origin)
@@ -44,8 +48,8 @@ async function handle(request: Request, sender: Sender): Promise<Reply> {
       return found.fmt ? { ok: true, ...found } : failed('type')
     }
     case 'size': {
-      const { blob, fmt, error } = await make(request, sender, panelOf(sender))
-      return blob ? { ok: true, fmt: fmt!, bytes: blob.size } : failed(error!)
+      const { blob, fmt, white, error } = await make(request, sender, panelOf(sender))
+      return blob ? { ok: true, fmt: fmt!, bytes: blob.size, ...(white && { white }) } : failed(error!)
     }
     case 'copy':
       return copy(request, sender)
@@ -58,6 +62,11 @@ async function handle(request: Request, sender: Sender): Promise<Reply> {
     case 'stop':
       await stop(panelOf(sender))
       return { ok: true }
+    case 'svg': {
+      const svg = svgs.get(sender.tab?.id)
+      svgs.delete(sender.tab?.id)
+      return svg ? { ok: true, svg } : failed('clipboard')
+    }
     case 'helper':
       return { ok: true, helper: await checkHelper() }
   }
@@ -77,7 +86,11 @@ async function copy(request: Action, sender: Sender): Promise<Reply> {
     )
   }
   // Only a page can write an SVG on the clipboard, so without the helper the page does it.
-  if (fmt === 'SVG' && !(await loadSettings()).helper) return { ok: true, fmt, svg: await blob.text() }
+  if (fmt === 'SVG' && !(await loadSettings()).helper) {
+    const svg = await blob.text()
+    svgs.set(sender.tab?.id, svg)
+    return { ok: true, fmt, svg }
+  }
   return (await copyFile(blob, fileName(request.name, fmt!), fmt!)) ? { ok: true, fmt: fmt! } : failed('helper')
 }
 

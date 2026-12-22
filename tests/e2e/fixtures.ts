@@ -93,3 +93,90 @@ export async function download(downloads: string, name: string): Promise<Buffer>
   await expect.poll(() => statSync(path).size).toBeGreaterThan(0)
   return readFileSync(path)
 }
+
+type Control = { name: string; pressed: string | null; disabled: boolean; x: number; y: number; w: number; h: number }
+type Snapshot = { chip: string; status: string; panel: string; title: string; controls: Control[]; bar: { left: number; top: number; right: number; bottom: number } }
+
+/** Reads and uses the button the way a person does. Its shadow root is closed, so only the extension can look inside. */
+export class Ui {
+  readonly #worker: Worker
+  readonly #page: Page
+  constructor(worker: Worker, page: Page) {
+    this.#worker = worker
+    this.#page = page
+  }
+
+  async snapshot(): Promise<Snapshot | null> {
+    return this.#worker.evaluate(async (url) => {
+      const tab = (await chrome.tabs.query({})).find((t) => t.url === url)
+      const read = () => {
+        const host = document.querySelector('nahual-ui')
+        const root = host && chrome.dom.openOrClosedShadowRoot(host as HTMLElement)
+        const bar = root?.querySelector<HTMLElement>('.bar')
+        if (!root || !bar?.checkVisibility()) return null
+        // Frames of the same site can tell where they are.
+        let [dx, dy] = [0, 0]
+        if (window.frameElement) ({ left: dx, top: dy } = window.frameElement.getBoundingClientRect())
+        const text = (selector: string) => {
+          const el = root.querySelector<HTMLElement>(selector)
+          return el?.checkVisibility() ? el.innerText.replace(/\s+/g, ' ').trim() : ''
+        }
+        const controls = [...root.querySelectorAll<HTMLButtonElement>('button, input')]
+          .filter((el) => el.checkVisibility())
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            const name = el.getAttribute('aria-label') ?? (el.textContent || el.closest('label')?.textContent) ?? ''
+            return { name: name.trim(), pressed: el.ariaPressed, disabled: el.disabled, x: dx + r.left + r.width / 2, y: dy + r.top + r.height / 2, w: r.width, h: r.height }
+          })
+        const { left, top, right, bottom } = bar.getBoundingClientRect()
+        return { chip: text('.chip'), status: text('[role=status], [role=alert]'), panel: text('.panel'), title: '', controls, bar: { left, top, right, bottom } }
+      }
+      const frames = await chrome.scripting.executeScript({ target: { tabId: tab!.id!, allFrames: true }, func: read })
+      return (frames.map((f) => f.result).find(Boolean) ?? null) as Snapshot | null
+    }, this.#page.url())
+  }
+
+  async names(): Promise<string[]> {
+    return (await this.snapshot())?.controls.map((c) => c.name) ?? []
+  }
+
+  /** Waits for the button to appear over the element. */
+  async hover(selector: string, position?: { x: number; y: number }) {
+    await this.#page.mouse.move(990, 790)
+    await this.expectGone()
+    const box = (await this.#page.locator(selector).boundingBox())!
+    await this.#page.mouse.move(box.x + (position?.x ?? box.width / 2), box.y + (position?.y ?? box.height / 2), { steps: 3 })
+  }
+
+  async control(name: string | RegExp): Promise<Control> {
+    let found: Control | undefined
+    await expect
+      .poll(async () => (found = (await this.snapshot())?.controls.find((c) => (typeof name === 'string' ? c.name === name : name.test(c.name)))), { message: `control ${name}` })
+      .toBeTruthy()
+    return found!
+  }
+
+  async click(name: string | RegExp) {
+    const { x, y } = await this.control(name)
+    await this.#page.mouse.click(x, y)
+  }
+
+  async expect(part: Partial<Record<'chip' | 'status' | 'panel', string | RegExp>>) {
+    for (const [key, value] of Object.entries(part))
+      await expect.poll(async () => (await this.snapshot())?.[key as 'chip'] ?? null, { message: key }).toEqual(typeof value === 'string' ? value : expect.stringMatching(value))
+  }
+
+  async expectGone() {
+    await expect.poll(() => this.snapshot()).toBeNull()
+  }
+}
+
+/** Puts the settings back between tests of the same browser. */
+export const settings = (worker: Worker, shared: object = {}, local: object = {}) =>
+  worker.evaluate(
+    async ([shared, local]) => {
+      await Promise.all([chrome.storage.sync.clear(), chrome.storage.local.clear()])
+      await Promise.all([chrome.storage.sync.set(shared), chrome.storage.local.set(local)])
+    },
+    [shared, local] as const,
+  )
