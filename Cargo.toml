@@ -16,5 +16,9 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# Downloaded once per person and started once per copy: size matters more than speed.
+[profile.release.package.nahual-helper]
+opt-level = "z"
+
 [profile.dev.package."*"]
 opt-level = 2
