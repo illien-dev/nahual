@@ -6,6 +6,8 @@ export interface Source {
   url: string
   fmt: Format
   bytes?: number
+  /** How much of the page address the image request may tell. */
+  policy: string
   /** Present when only the page can read the image. */
   blob?: Blob
 }
@@ -13,31 +15,36 @@ export interface Source {
 const known = new Map<string, Promise<Source | null>>()
 
 /** The original format and weight. Null when neither the extension nor the page can read the image. */
-export function inspect(url: string): Promise<Source | null> {
+export function inspect(url: string, el: Element): Promise<Source | null> {
   let source = known.get(url)
   if (!source) {
-    source = read(url)
+    source = read(url, policyOf(el))
     known.set(url, source)
-    source.then((found) => found ?? known.delete(url))
+    source.then(
+      (found) => found ?? known.delete(url),
+      () => known.delete(url),
+    )
   }
   return source
 }
 
-async function read(url: string): Promise<Source | null> {
+const policyOf = (el: Element) => (el as HTMLImageElement).referrerPolicy || [...document.querySelectorAll<HTMLMetaElement>('meta[name=referrer i]')].at(-1)?.content.toLowerCase() || ''
+
+async function read(url: string, policy: string): Promise<Source | null> {
   if (!url.startsWith('blob:')) {
-    const reply = await send({ op: 'head', url })
-    if (reply.ok) return { url, fmt: reply.fmt!, bytes: reply.bytes! }
+    const reply = await send({ op: 'head', url, policy })
+    if (reply.ok) return { url, policy, fmt: reply.fmt!, bytes: reply.bytes! }
   }
-  return readFromPage(url)
+  return readFromPage({ url, policy })
 }
 
 /** Reaches what the extension cannot: images made by the page or kept in its cache. */
-export async function readFromPage(url: string): Promise<Source | null> {
+export async function readFromPage({ url, policy }: Pick<Source, 'url' | 'policy'>): Promise<Source | null> {
   try {
     const blob = await (await fetch(url)).blob()
-    const reply = await send({ op: 'head', url: await dataUrl(blob.slice(0, 4096)) })
+    const reply = await send({ op: 'head', url: await dataUrl(blob.slice(0, 4096)), policy })
     if (!reply.ok) return null
-    const source = { url, fmt: reply.fmt!, bytes: blob.size, blob }
+    const source = { url, policy, fmt: reply.fmt!, bytes: blob.size, blob }
     known.set(url, Promise.resolve(source))
     return source
   } catch {

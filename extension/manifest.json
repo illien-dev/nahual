@@ -4,6 +4,7 @@
   "description": "__MSG_description__",
   "version": "0.0.0",
   "default_locale": "en",
+  "incognito": "split",
   "minimum_chrome_version": "157",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+eQ1QDC7aEMDerVMWeZ0zFcZXpZl63LT+W4BsuLITzFK+M9DpVHXPljqUbrffOKJpZ5BKyOiz50IHF2PtdLGocg3Vu/ea2ft8Ho1za4eNiTFyI77YaPWW5L5o8xW6OfapPIAGjI/ZXxCJVmzSqyYFt8IlDnwX9duFSJdrYM+3XZRRglnBc7VEIjxzgHKNJ5LsZgTLP03aZN9q0TQtv6jfRnnyOjSifFrraYIs+dSk0vUopwqV9B8dis1b3W4KloWr1FhLum2Iyt52V1tvcv6y4YhMD+BgXjPnY/zrvFvuB5u3tH41PgsSjTW8zYVOAxA4SOd0WBleodM/H8Z0HtVDQIDAQAB",
   "icons": {

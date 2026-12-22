@@ -32,8 +32,11 @@ onmessage = async ({ data }: MessageEvent<EncodeRequest>) => {
 async function convert({ source, job, copy }: EncodeRequest): Promise<Encoded> {
   const { fmt, q, png } = job
   // Optimizing the file itself keeps its color profile and 16-bit channels.
-  if (fmt === 'PNG' && png === 0 && !copy && source instanceof Blob && source.type === MIME.PNG)
-    return file((await codec('optimize', await source.bytes())).bytes, fmt)
+  if (fmt === 'PNG' && png === 0 && !copy && source instanceof Blob && source.type === MIME.PNG) {
+    const optimized = await codec('optimize', await source.bytes()).catch(() => undefined)
+    if (optimized) return file(optimized.bytes, fmt)
+    // A damaged file, which still can be decoded.
+  }
 
   const bitmap = source instanceof Blob ? await decode(source) : source
   const { width: w, height: h } = bitmap

@@ -19,7 +19,14 @@ export async function codec(op: keyof typeof OPS, input: Uint8Array | Uint8Clamp
   const wasm = await load()
   const pointer = wasm.alloc(input.length)
   new Uint8Array(wasm.memory.buffer).set(input, pointer)
-  if (!wasm.run(OPS[op], pointer, input.length, w, h, level)) throw new Error(op)
+  let done = 0
+  try {
+    done = wasm.run(OPS[op], pointer, input.length, w, h, level)
+  } catch {
+    // It stopped halfway, as when there is no memory left. The next one starts again.
+    loading = undefined
+  }
+  if (!done) throw new Error(op)
   const bytes = new Uint8Array(wasm.memory.buffer, wasm.out_ptr(), wasm.out_len()).slice()
   const flag = wasm.out_flag() === 1
   wasm.release()

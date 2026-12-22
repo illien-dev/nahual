@@ -8,8 +8,11 @@ const clean = chrome.declarativeNetRequest
   .getSessionRules()
   .then((rules) => chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: rules.map((rule) => rule.id) }))
 
-export async function asPage<T>(url: string, page: string | undefined, work: () => Promise<T>): Promise<T> {
-  const value = referer(url, page)
+/** Images that are only given without that header: the server of the page hides it, which cannot be known. */
+const silent = new Set<string>()
+
+export async function asPage<T>(url: string, page: string | undefined, policy: string | undefined, work: () => Promise<T>): Promise<T> {
+  const value = silent.has(url) ? undefined : referer(url, page, policy)
   if (!value) return work()
   await clean
   const id = next++
@@ -26,10 +29,45 @@ export async function asPage<T>(url: string, page: string | undefined, work: () 
   }
 }
 
-/** The browser's default policy, strict-origin-when-cross-origin. */
-function referer(url: string, page = ''): string | undefined {
+/** The same, and once more without the header if the image is refused. */
+export async function asPageOrSilent<T>(url: string, page: string | undefined, policy: string | undefined, work: () => Promise<T>): Promise<T> {
+  try {
+    return await asPage(url, page, policy, work)
+  } catch (error) {
+    if (!/^https?:/.test(url) || !referer(url, page, policy)) throw error
+    const result = await work()
+    if (silent.size > 200) silent.clear()
+    silent.add(url)
+    return result
+  }
+}
+
+/** What the browser would send, following https://w3c.github.io/webappsec-referrer-policy. */
+function referer(url: string, page = '', policy = ''): string | undefined {
   if (!/^https?:/.test(url) || !/^https?:/.test(page)) return
   const [to, from] = [new URL(url), new URL(page)]
-  if (from.protocol === 'https:' && to.protocol === 'http:') return
-  return to.origin === from.origin ? from.href.split('#')[0] : `${from.origin}/`
+  const full = from.href.split('#')[0]
+  const origin = `${from.origin}/`
+  const same = to.origin === from.origin
+  const exposed = from.protocol === 'https:' && to.protocol === 'http:'
+  switch (policy) {
+    case 'no-referrer':
+    case 'never':
+      return
+    case 'unsafe-url':
+    case 'always':
+      return full
+    case 'same-origin':
+      return same ? full : undefined
+    case 'origin':
+      return origin
+    case 'origin-when-cross-origin':
+      return same ? full : origin
+    case 'strict-origin':
+      return exposed ? undefined : origin
+    case 'no-referrer-when-downgrade':
+      return exposed ? undefined : full
+    default:
+      return same ? full : exposed ? undefined : origin
+  }
 }

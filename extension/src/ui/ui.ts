@@ -45,6 +45,8 @@ let spot: Spot
 /** `idle` can be left; a result stays for a moment. */
 let state: 'idle' | 'busy' | 'result' = 'idle'
 let panel: HTMLElement | undefined
+/** The arrow was pressed before the format was known. */
+let early = false
 let leaving = 0
 let ending = 0
 let watching: AbortController | undefined
@@ -80,6 +82,7 @@ function open(found: Found) {
   current = found
   url = found.url()
   source = undefined
+  early = false
   state = 'idle'
   t = strings(shared.settings.lang, chrome.i18n.getUILanguage())
   watching?.abort()
@@ -111,14 +114,15 @@ function attach(el: Element) {
 
 async function learn(found: Found) {
   const asked = url
-  const result = await inspect(asked).catch(() => null)
+  const result = await inspect(asked, found.el).catch(() => null)
   if (current !== found || url !== asked) return
   source = result
   if (state !== 'idle') return
   if (source) {
     drawButtons()
     position()
-  } else blocked()
+    if (early) togglePanel()
+  } else blocked(found, asked)
 }
 
 const known = (fmt: Choice['fmt']) => (fmt === 'Original' ? (source?.fmt ?? t.original) : fmt)
@@ -165,6 +169,7 @@ function position() {
 
 function togglePanel() {
   if (panel) return closePanel()
+  early = !source && !early
   if (!source || !current) return
   const found = current
   panel = createPanel({ source, settings: shared.settings, t, view: view(found.el), act: (op, choice, picked) => act(op, found, choice, picked) })
@@ -178,13 +183,14 @@ function togglePanel() {
   panel.style.maxHeight = `${max}px`
 }
 
-function closePanel() {
+/** An action ends what the panel was measuring by itself, or uses it. */
+function closePanel(stop = true) {
   if (!panel) return
   panel.remove()
   panel = undefined
   const more = pill.querySelector('.more')
   if (more) more.ariaExpanded = 'false'
-  send({ op: 'stop' }).catch(() => {})
+  if (stop) send({ op: 'stop' }).catch(() => {})
 }
 
 function onKey(event: KeyboardEvent) {
@@ -228,9 +234,8 @@ function finish(found: Found, kind: 'done' | 'error', text: string, button?: [st
   )
 }
 
-function blocked() {
-  const address = url
-  if (current) finish(current, 'error', t.blocked, [t.open, () => (send({ op: 'open', url: address }).catch(() => {}), hide())])
+function blocked(found: Found, address: string) {
+  finish(found, 'error', t.blocked, [t.open, () => (send({ op: 'open', url: address }).catch(() => {}), hide())])
 }
 
 async function act(op: Op, found = current, choice: Choice = shared.settings[op], picked = false) {
@@ -239,13 +244,16 @@ async function act(op: Op, found = current, choice: Choice = shared.settings[op]
   if (!found) return
   if (found.el !== current?.el || found.url() !== url) open(found)
   const target = current!
-  const image = (source ??= await inspect(url).catch(() => null))
-  if (!image) return blocked()
-  closePanel()
+  const asked = url
+  // The pointer may go to another image at any moment. From here on, what is on screen can belong to that one.
+  const here = () => current === target && url === asked
   state = 'busy'
+  closePanel(false)
+  const image = source ?? (await inspect(asked, target.el).catch(() => null))
+  if (!image) return blocked(target, asked)
   const fmt: Format = choice.fmt === 'Original' ? image.fmt : choice.fmt
   const busy = setTimeout(() => {
-    if (current !== target || state !== 'busy') return
+    if (!here() || state !== 'busy') return
     message('', `${op === 'copy' ? t.copying : t.saving} ${fmt}`)
     position()
   }, BUSY)
@@ -253,18 +261,18 @@ async function act(op: Op, found = current, choice: Choice = shared.settings[op]
   const reply = await request(op, image, choice, picked, view(target.el))
   clearTimeout(busy)
   if (reply.ok) return finish(target, 'done', `${op === 'copy' ? t.copied : t.saved} ${reply.fmt}`)
-  if (reply.error === 'stopped') return current === target && open({ ...target })
-  if (reply.error === 'fetch' || reply.error === 'type') return current === target && blocked()
+  if (reply.error === 'stopped') return here() && open({ ...target })
+  if (reply.error === 'fetch' || reply.error === 'type') return blocked(target, asked)
   const reasons: Partial<Record<Failure, string>> = { size: t.tooLarge, helper: t.noHelper }
   finish(target, 'error', reasons[reply.error] ?? (op === 'copy' ? t.copyFailed : t.saveFailed), reply.error === 'size' ? undefined : [t.retry, again])
 }
 
 async function request(op: Op, image: Source, choice: Choice, picked: boolean, view: [number, number]): Promise<Reply> {
   try {
-    const reply = await send({ op, url: await address(image), name: image.url, choice, picked, view })
+    const reply = await send({ op, url: await address(image), name: image.url, policy: image.policy, choice, picked, view })
     if (reply.ok && reply.svg && !(await copySvg(reply.svg, root))) return { ok: false, error: 'clipboard' }
     if (reply.ok || image.blob || (reply.error !== 'fetch' && reply.error !== 'type')) return reply
-    const local = await readFromPage(image.url)
+    const local = await readFromPage(image)
     return local ? await request(op, local, choice, picked, view) : reply
   } catch {
     return { ok: false, error: op === 'copy' ? 'clipboard' : 'download' }

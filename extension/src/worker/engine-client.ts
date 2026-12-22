@@ -12,13 +12,14 @@ self.addEventListener('message', ({ data }) => {
 
 const find = async () => (await self.clients.matchAll({ includeUncontrolled: true })).find((c) => c.url.includes('/engine.html'))
 
+async function start() {
+  if (await chrome.offscreen.hasDocument()) return
+  await chrome.offscreen.createDocument({ url: 'engine.html', reasons: ['WORKERS', 'BLOBS'], justification: 'Converts images without blocking the browser.' })
+}
+
 async function open(): Promise<Client> {
-  if (!(await chrome.offscreen.hasDocument())) {
-    opening ??= chrome.offscreen
-      .createDocument({ url: 'engine.html', reasons: ['WORKERS', 'BLOBS'], justification: 'Converts images without blocking the browser.' })
-      .finally(() => (opening = undefined))
-    await opening
-  }
+  // `hasDocument` says yes from the first moment, when the document cannot hear anything yet. So everybody waits for the same start.
+  await (opening ??= start().finally(() => (opening = undefined)))
   const client = await find()
   if (!client) throw new Error('no engine')
   return client

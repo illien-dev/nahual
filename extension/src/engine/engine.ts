@@ -38,10 +38,11 @@ function stopGroup(group: string, except?: Task) {
 
 /** The same conversion runs once: a click takes over the one that was measuring the size. */
 function start(request: RunRequest): Promise<Outcome> {
-  const { group, url, choice, picked, view } = request
+  const { group, replaces, url, choice, picked, view } = request
   const key = JSON.stringify([url, choice, picked, choice.fmt === 'PNG' && request.copy, view])
   const same = [...running].find((task) => task.key === key)
   stopGroup(group, same)
+  if (replaces) stopGroup(replaces, same)
   if (same) {
     same.group = group
     return same.outcome
@@ -64,7 +65,7 @@ async function run({ url, choice, picked, copy, view }: RunRequest, signal: Abor
     if (!original) return { error: 'type' }
     const job = resolve(choice, original, picked)
     const typed = blob.slice(0, blob.size, MIME[original])
-    const { blob: made, white } = job.intact ? { blob: typed } : await encode({ source: original === 'SVG' ? await rasterize(typed, view) : typed, job, copy }, signal)
+    const { blob: made, white } = job.intact ? { blob: typed } : await convert(typed, original === 'SVG', { job, copy }, view, signal)
     return { blob: made, href: link(made), fmt: job.fmt, original, ...(white && { white }) }
   } catch (error) {
     if (signal.aborted) return { error: 'stopped' }
@@ -115,17 +116,27 @@ function encode(request: EncodeRequest, signal: AbortSignal): Promise<Encoded> {
   })
 }
 
-/** Workers cannot draw SVG. The size is its own or, without one, the size on screen. */
-async function rasterize(svg: Blob, [w, h]: [number, number]): Promise<ImageBitmap> {
-  const image = new Image()
-  image.src = URL.createObjectURL(svg)
+async function convert(source: Blob, svg: boolean, how: Omit<EncodeRequest, 'source'>, view: [number, number], signal: AbortSignal): Promise<Encoded> {
+  if (svg) return encode({ source: await rasterize(source, view), ...how }, signal)
   try {
-    await image.decode()
-  } catch {
-    throw 'type'
-  } finally {
-    URL.revokeObjectURL(image.src)
+    return await encode({ source, ...how }, signal)
+  } catch (error) {
+    if (error !== 'type') throw error
+    // Pages show files that are cut short as far as they go. Workers refuse them.
+    return encode({ source: await rasterize(source, [0, 0]), ...how }, signal)
   }
+}
+
+/** Workers cannot draw SVG. The size is its own or, without one, the size on screen. */
+async function rasterize(file: Blob, [w, h]: [number, number]): Promise<ImageBitmap> {
+  const image = new Image()
+  // `decode` never answers here when a file is cut short.
+  const loaded = new Promise((resolve, reject) => {
+    image.onload = resolve
+    image.onerror = () => reject('type')
+  })
+  image.src = URL.createObjectURL(file)
+  await loaded.finally(() => URL.revokeObjectURL(image.src))
   const scale = Math.max(1, w / (image.naturalWidth || w), h / (image.naturalHeight || h))
   const [width, height] = [Math.round((image.naturalWidth || w) * scale), Math.round((image.naturalHeight || h) * scale)]
   if (width * height > 100_000_000) throw 'size'

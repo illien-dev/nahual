@@ -1,7 +1,7 @@
 import { fetchImage } from '../shared/fetch.ts'
 import type { Format } from '../shared/formats.ts'
 import { sniff } from '../shared/sniff.ts'
-import { asPage } from './referer.ts'
+import { asPageOrSilent } from './referer.ts'
 
 const SAMPLE = 4096
 const LIMIT = 200
@@ -10,10 +10,10 @@ type Head = { fmt: Format | null; bytes?: number }
 const known = new Map<string, Head>()
 
 /** The real format and weight of an image, from its first bytes. `fmt` is null when it is not an image. */
-export async function head(url: string, page?: string): Promise<Head> {
+export async function head(url: string, page?: string, policy?: string): Promise<Head> {
   const cached = known.get(url)
   if (cached) return cached
-  const found = await asPage(url, page, () => read(url))
+  const found = await asPageOrSilent(url, page, policy, () => read(url))
   if (found.fmt && !url.startsWith('data:')) {
     known.set(url, found)
     if (known.size > LIMIT) known.delete(known.keys().next().value!)

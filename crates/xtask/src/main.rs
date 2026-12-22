@@ -26,7 +26,7 @@ fn main() {
     ["check"] => check(),
     ["measure"] => build() && isolated("node tests/perf/measure.mjs") == 0,
     ["package"] => build() && package(),
-    ["isolated", ref command @ ..] if !command.is_empty() => exit(isolated(&command.join(" "))),
+    ["isolated", ref command @ ..] if !command.is_empty() => exit(isolated(&quoted(command))),
     _ => {
       eprintln!("{HELP}");
       exit(2);
@@ -69,6 +69,13 @@ fn run(command: &str) -> bool {
     let _ = out.write_all(&output.stdout).and_then(|()| out.write_all(&output.stderr));
   }
   passed
+}
+
+/// One line for the shell, where `|` and spaces inside an argument mean nothing.
+fn quoted(args: &[&str]) -> String {
+  let plain = |arg: &str| arg.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_./\\:=@,".contains(&c));
+  let quote = |arg: &&str| if plain(arg) { arg.to_string() } else { format!("\"{arg}\"") };
+  args.iter().map(quote).collect::<Vec<_>>().join(" ")
 }
 
 fn shell(command: &str) -> Command {

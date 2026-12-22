@@ -1,6 +1,6 @@
 import { EXTENSION, type Format } from './formats.ts'
 
-const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/i
+const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d|(?:clock|conin|conout)\$)(?:\..*)?$/i
 const KNOWN = /\.(?:png|apng|jpe?g|jfif|webp|avif|gif|tiff?|bmp|ico|svgz?|php|aspx?)$/i
 const MAX = 120
 
@@ -20,7 +20,9 @@ function stem(url: string, max: number): string {
   }
   name = name
     .replace(KNOWN, '')
-    .replace(/[\x00-\x1f\x7f<>:"/\\|?*]+/g, ' ')
+    // Nobody sees these, and browsers refuse them.
+    .replace(/[\p{Cf}\p{Noncharacter_Code_Point}]+/gu, '')
+    .replace(/[\p{Cc}<>:"/\\|?*]+/gu, ' ')
     // Browsers refuse names with a tilde that could be a short Windows path.
     .replace(/~/g, '_')
     .slice(0, max)

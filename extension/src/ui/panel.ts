@@ -118,7 +118,7 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
     if (settled) return
     size.classList.add('measuring')
     timer = setTimeout(async () => {
-      const reply = await send({ op: 'size', url: await address(source), name: source.url, choice, picked, view })
+      const reply = await send({ op: 'size', url: await address(source), name: source.url, policy: source.policy, choice, picked, view })
       if (mine === round && !(!reply.ok && reply.error === 'stopped')) show(reply)
     }, SETTLE)
   }

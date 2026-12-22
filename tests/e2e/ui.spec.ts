@@ -19,6 +19,10 @@ for (const [name, html] of Object.entries({
   'a CSS background': `<div id=t style="${BIG};background:url(URL)"></div>`,
   'an image under a link that covers more': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><p>text</p><a href="#x" style="position:absolute;inset:0"></a></div>`,
   'an image with text on top': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><h1 style="position:absolute;inset:0;margin:0;background:rgba(0,0,0,.4)">Title</h1></div>`,
+  'an image darkened by a layer': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><div style="position:absolute;inset:0;background:#000;opacity:.4"></div></div>`,
+  'an image under a faded group': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><div style="position:absolute;inset:0;opacity:.3"><div style="height:100%;background:#000"></div></div></div>`,
+  'an image under a tint in another color space': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><div style="position:absolute;inset:0;background:color-mix(in oklab, #000 10%, transparent)"></div></div>`,
+  'the image that can be seen of a pile': `<div style="position:relative;width:640px"><img id=t src="URL" style="${BIG}"><div style="opacity:0"><img src="/img/photo.png" style="${BIG};position:absolute;top:0"></div></div>`,
 }))
   test(`the button appears over ${name}`, async ({ page, browserWithExtension: { worker, server } }) => {
     const ui = await open(page, server.page(html.replace('URL', server.img('as/photo.webp/picture.jpg'))), worker)
@@ -45,7 +49,7 @@ test('the button appears inside open shadow DOM', async ({ page, browserWithExte
   await ui.expect({ chip: 'Original WebP' })
 })
 
-test('the button works inside a frame', async ({ page, browserWithExtension: { worker, server } }) => {
+test('the button works inside a frame', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const frame = server.page(`<img src="${server.img('img/photo.webp')}" style="${BIG}">`).replaceAll('"', '&quot;')
   const ui = await open(page, server.page(`<p>text</p><iframe src="${frame}" style="width:700px;height:500px;border:0"></iframe>`), worker)
   await ui.hover('iframe')
@@ -81,7 +85,7 @@ test('the minimum size comes from the settings', async ({ page, browserWithExten
   expect((await ui.snapshot())!.bar.left).toBeGreaterThanOrEqual(100)
 })
 
-test('one click copies and tells the format', async ({ page, browserWithExtension: { worker, server } }) => {
+test('one click copies and tells the format', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`), worker)
   await ui.hover('#t')
   await ui.click('Copy as PNG')
@@ -142,7 +146,7 @@ test('the format of the original means the original', async ({ page, browserWith
   expect((await download(downloads, 'same.jpg')).length).toBeLessThan(fixture('photo.jpg').length)
 })
 
-test('without the helper only PNG can be copied, and the panel says so', async ({ page, browserWithExtension: { worker, server } }) => {
+test('without the helper only PNG can be copied, and the panel says so', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.jpg')}" style="${BIG}">`), worker)
   await ui.hover('#t')
   await ui.click('More formats and quality')
@@ -177,6 +181,14 @@ test('white fills transparency only when there is some', async ({ page, browserW
   }
 })
 
+test('the arrow pressed before the format is known opens the panel when it is', async ({ page, browserWithExtension: { worker, server } }) => {
+  const ui = await open(page, server.page(`<img id=t src="${server.img('slow/photo.webp?ms=700')}" style="${BIG}">`), worker)
+  await ui.hover('#t')
+  await ui.click('More formats and quality')
+  expect(await ui.snapshot()).toMatchObject({ chip: '', panel: '' })
+  await ui.expect({ panel: /Original WebP/ })
+})
+
 test('the panel closes with Escape, outside clicks and scrolling', async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.jpg')}" style="${BIG}"><div style="height:3000px"></div>`), worker)
   for (const close of [() => page.keyboard.press('Escape'), () => page.mouse.click(900, 700), () => page.mouse.wheel(0, 200)]) {
@@ -189,7 +201,7 @@ test('the panel closes with Escape, outside clicks and scrolling', async ({ page
   }
 })
 
-test('SVG is offered only for an SVG, and is copied as SVG', async ({ page, browserWithExtension: { worker, server } }) => {
+test('SVG is offered only for an SVG, and is copied as SVG', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/drawing.svg')}" style="${BIG}">`), worker)
   await ui.hover('#t')
   await ui.expect({ chip: 'Original SVG' })
@@ -207,7 +219,7 @@ test('SVG is offered only for an SVG, and is copied as SVG', async ({ page, brow
 })
 
 for (const csp of [false, true])
-  test(`an insecure page${csp ? ' with a strict policy' : ''} also copies SVG`, async ({ page, browserWithExtension: { worker, server } }) => {
+  test(`an insecure page${csp ? ' with a strict policy' : ''} also copies SVG`, { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
     const ui = await open(page, server.page(`<img id=t src="${server.img('img/drawing.svg')}" style="${BIG}">`, { host: 'site.test', csp }), worker)
     expect(await page.evaluate(() => isSecureContext)).toBe(false)
     await ui.hover('#t')
@@ -219,7 +231,7 @@ for (const csp of [false, true])
     expect(await clipboard(page)).toEqual({ types: ['image/svg+xml'], svg: expect.stringContaining('<circle') })
   })
 
-test('a strict page policy changes nothing', async ({ page, browserWithExtension: { worker, server } }) => {
+test('a strict page policy changes nothing', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`, { csp: true }), worker)
   await ui.hover('#t')
   await ui.click('More formats and quality')
@@ -253,7 +265,7 @@ test('an image nobody else can fetch says it is blocked', async ({ page, context
   await (await opened).close()
 })
 
-test('the image on screen at the moment of the click is the one copied', async ({ page, browserWithExtension: { worker, server } }) => {
+test('the image on screen at the moment of the click is the one copied', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`), worker)
   await ui.hover('#t')
   await ui.expect({ chip: 'Original WebP' })
@@ -264,7 +276,7 @@ test('the image on screen at the moment of the click is the one copied', async (
   expect(await clipboard(page)).toMatchObject({ w: 320, h: 240 })
 })
 
-test('an open dialog does not disable the button', async ({ page, browserWithExtension: { worker, server } }) => {
+test('an open dialog does not disable the button', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<dialog><img id=t src="${server.img('img/photo.webp')}" style="${BIG}"></dialog>`), worker)
   await page.evaluate(() => document.querySelector('dialog')!.showModal())
   await ui.hover('#t')
@@ -279,7 +291,7 @@ test('the button stays inside the part of the image that is visible', async ({ p
   await expect.poll(async () => (await ui.snapshot())!.bar).toMatchObject({ right: 488, top: 12 })
 })
 
-test('the shortcuts act on the image under the pointer', async ({ page, browserWithExtension: { worker, server } }) => {
+test('the shortcuts act on the image under the pointer', { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`), worker)
   const press = (op: string) =>
     worker.evaluate(
@@ -295,7 +307,7 @@ test('the shortcuts act on the image under the pointer', async ({ page, browserW
   await ui.expect({ status: 'Copied as PNG' })
 })
 
-test('after an update the old button goes away quietly and the new one works', async () => {
+test('after an update the old button goes away quietly and the new one works', { tag: '@clipboard' }, async () => {
   const { context, worker, server, close } = await launch()
   try {
     const page = await context.newPage()
@@ -356,3 +368,54 @@ test('a browser in Spanish gets Spanish', async () => {
     await close()
   }
 })
+
+test('each click saves its own image, however quick the person is', async ({ page, browserWithExtension: { worker, server, downloads } }) => {
+  await settings(worker, { save: { fmt: 'Original', q: 85, png: 0 } })
+  const half = 'position:absolute;top:0;width:400px;height:400px'
+  const ui = await open(page, server.page(`<img src="${server.img('slow/photo.jpg?ms=600')}" style="${half};left:0"><img src="${server.img('slow/photo.webp?ms=1800')}" style="${half};left:450px">`), worker)
+  await page.mouse.move(200, 200, { steps: 2 })
+  await ui.click(/^Download/)
+  await page.mouse.move(650, 200, { steps: 2 })
+  await expect.poll(async () => (await ui.snapshot())?.bar.left ?? 0).toBeGreaterThan(450)
+  // The format of the first is known by now and the one of the second is not.
+  expect(await download(downloads, 'photo.jpg')).toEqual(fixture('photo.jpg'))
+  await ui.click(/^Download/)
+  expect(await download(downloads, 'photo.webp')).toEqual(fixture('photo.webp'))
+  await page.mouse.move(990, 790)
+  await ui.expectGone()
+})
+
+test('a click while the panel measures uses that work', async ({ page, browserWithExtension: { worker, server } }) => {
+  await settings(worker, { save: { fmt: 'AVIF', q: 70, png: 0 } })
+  await worker.evaluate(() => {
+    const ops: string[] = []
+    Object.assign(globalThis, { ops })
+    chrome.runtime.onMessage.addListener(({ op }) => void ops.push(op))
+  })
+  const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.webp')}" style="${BIG}">`), worker)
+  await ui.hover('#t')
+  await ui.expect({ chip: 'Original WebP' })
+  await ui.click('More formats and quality')
+  await ui.click('PNG')
+  await expect.poll(() => worker.evaluate(() => (globalThis as any).ops.at(-1))).toBe('size')
+  await ui.click(/^Download$/)
+  await ui.expect({ status: 'Downloaded as PNG' })
+  expect(await worker.evaluate(() => (globalThis as any).ops)).not.toContain('stop')
+})
+
+for (const [name, html, hide] of [
+  ['the image', '<img id=t referrerpolicy="no-referrer" src="URL" style="STYLE">', false],
+  ['the page', '<meta name="referrer" content="no-referrer"><img id=t src="URL" style="STYLE">', false],
+  ['the server of the page', '<img id=t src="URL" style="STYLE">', true],
+] as const)
+  test(`an image is not blocked when ${name} hides where it is shown`, { tag: '@clipboard' }, async ({ page, browserWithExtension: { worker, server } }) => {
+    const path = `shy/photo.webp?${encodeURIComponent(name)}`
+    const ui = await open(page, server.page(html.replace('URL', server.img(path)).replace('STYLE', BIG), { hide }), worker)
+    await ui.hover('#t')
+    await ui.expect({ chip: 'Original WebP' })
+    await ui.click('Copy as PNG')
+    await ui.expect({ status: 'Copied as PNG' })
+    // What the server of the page says cannot be known, so the first request fails and the next ones say nothing.
+    const told = server.log.filter((r) => r.url.includes(path) && r.headers.referer)
+    expect(told.length).toBe(hide ? 1 : 0)
+  })

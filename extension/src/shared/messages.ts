@@ -3,8 +3,9 @@ import type { Choice, Format } from './formats.ts'
 /** From the page, the popup and the install page to the service worker. */
 export type Request =
   | { op: 'ui' }
-  | { op: 'head'; url: string }
-  | { op: 'size' | 'copy' | 'save'; url: string; name: string; choice: Choice; picked: boolean; view: [number, number] }
+  /** `policy` is the referrer policy of the image, empty when the page says nothing. */
+  | { op: 'head'; url: string; policy?: string }
+  | { op: 'size' | 'copy' | 'save'; url: string; name: string; policy?: string; choice: Choice; picked: boolean; view: [number, number] }
   | { op: 'open'; url: string }
   | { op: 'stop' }
   | { op: 'helper' }

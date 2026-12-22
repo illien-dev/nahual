@@ -11,6 +11,8 @@ export interface RunRequest {
   copy: boolean
   /** A new request of the same group ends the previous one. */
   group: string
+  /** This other group ends too, unless it is doing the same. */
+  replaces?: string
   /** Size on screen in device pixels, for drawings without a size of their own. */
   view: [number, number]
 }

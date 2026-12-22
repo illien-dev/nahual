@@ -44,7 +44,7 @@ async function handle(request: Request, sender: Sender): Promise<Reply> {
       await chrome.scripting.executeScript({ target: { tabId: sender.tab!.id!, documentIds: [sender.documentId!] }, files: ['ui.js'] })
       return { ok: true }
     case 'head': {
-      const found = await head(request.url, pageOf(sender))
+      const found = await head(request.url, pageOf(sender), request.policy)
       return found.fmt ? { ok: true, ...found } : failed('type')
     }
     case 'size': {
@@ -72,12 +72,18 @@ async function handle(request: Request, sender: Sender): Promise<Reply> {
   }
 }
 
-const make = ({ op, url, choice, picked, view }: Action, sender: Sender, group: string = crypto.randomUUID()): Promise<EngineReply> =>
-  asPage(url, pageOf(sender), () => engine({ url, choice, picked, view, copy: op === 'copy', group }))
+/** An action also ends what the panel was measuring, unless it is the same conversion. */
+const make = ({ op, url, policy, choice, picked, view }: Action, sender: Sender, group: string = crypto.randomUUID()): Promise<EngineReply> =>
+  asPage(url, pageOf(sender), policy, () => engine({ url, choice, picked, view, copy: op === 'copy', group, replaces: panelOf(sender) }))
 
 async function copy(request: Action, sender: Sender): Promise<Reply> {
   const png = await originalPng(request, sender)
-  const { blob, fmt, error } = png ? { blob: png, fmt: 'PNG' as const } : await make(request, sender)
+  if (png) {
+    await stop(panelOf(sender))
+    // A damaged file is refused here although it can be seen. The engine makes a good one.
+    if (await copyPng(png).then(() => true, () => false)) return { ok: true, fmt: 'PNG' }
+  }
+  const { blob, fmt, error } = await make(request, sender)
   if (!blob) return failed(error!)
   if (fmt === 'PNG') {
     return copyPng(blob).then(
@@ -95,12 +101,12 @@ async function copy(request: Action, sender: Sender): Promise<Reply> {
 }
 
 /** The clipboard receives pixels, so a PNG that has to be copied as it is needs no engine. */
-async function originalPng({ url, choice }: Action, sender: Sender): Promise<Blob | undefined> {
+async function originalPng({ url, policy, choice }: Action, sender: Sender): Promise<Blob | undefined> {
   if (choice.fmt !== 'Original' && (choice.fmt !== 'PNG' || choice.png !== 0)) return
   const page = pageOf(sender)
   try {
-    if ((await head(url, page)).fmt !== 'PNG') return
-    const blob = await asPage(url, page, async () => (await fetchImage(url)).blob())
+    if ((await head(url, page, policy)).fmt !== 'PNG') return
+    const blob = await asPage(url, page, policy, async () => (await fetchImage(url)).blob())
     if (sniff(await blob.slice(0, 16).bytes()) === 'PNG') return blob.slice(0, blob.size, 'image/png')
   } catch {
     // The engine tries again and tells what is wrong.
@@ -110,10 +116,27 @@ async function originalPng({ url, choice }: Action, sender: Sender): Promise<Blo
 async function save(request: Action, sender: Sender): Promise<Reply> {
   const { href, fmt, error } = await make(request, sender)
   if (!href) return failed(error!)
+  const saveAs = (filename: string) => chrome.downloads.download({ url: href, filename })
   try {
-    await chrome.downloads.download({ url: href, filename: fileName(request.name, fmt!) })
-    return { ok: true, fmt: fmt! }
+    // Browsers have more rules for names than the ones they tell.
+    const id = await saveAs(fileName(request.name, fmt!)).catch((error) => (/filename/i.test(String(error)) ? saveAs(fileName('', fmt!)) : Promise.reject(error)))
+    const problem = await finished(id)
+    return problem ? failed(problem) : { ok: true, fmt: fmt! }
   } catch (error) {
     return failed(/cancel/i.test(String(error)) ? 'stopped' : 'download')
   }
+}
+
+/** The browser may ask where to save each file, and the person may say no. */
+function finished(id: number): Promise<Failure | undefined> {
+  return new Promise((resolve) => {
+    const check = async () => {
+      const [item] = await chrome.downloads.search({ id })
+      if (item?.state === 'in_progress') return
+      chrome.downloads.onChanged.removeListener(check)
+      resolve(item?.state !== 'interrupted' ? undefined : /^USER_/.test(item.error ?? '') ? 'stopped' : 'download')
+    }
+    chrome.downloads.onChanged.addListener(check)
+    check()
+  })
 }

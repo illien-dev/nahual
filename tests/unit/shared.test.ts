@@ -8,6 +8,12 @@ import { sniff } from '../../extension/src/shared/sniff.ts'
 const bytes = (...parts: (string | number[])[]) =>
   Uint8Array.from(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : p)))
 
+test('sniff takes no time with a file made to stop it', () => {
+  const start = performance.now()
+  for (const text of ['<!---->'.repeat(600), '<?a?>'.repeat(800), '<!DOCTYPE svg[]>'.repeat(250), `<!DOCTYPE svg[${']'.repeat(4000)}`]) assert.equal(sniff(bytes(text)), null)
+  assert.ok(performance.now() - start < 500)
+})
+
 test('sniff tells every format from its first bytes', () => {
   const cases: [Format | null, Uint8Array][] = [
     ['PNG', bytes([0x89], 'PNG\r\n', [0x1a, 0x0a])],

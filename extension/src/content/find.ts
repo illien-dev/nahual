@@ -4,6 +4,11 @@ export interface Found {
   url: () => string
 }
 
+/** Below this nobody sees it, as the other pictures of a carousel. */
+const HIDDEN = 0.05
+/** Above this nothing can be seen through. */
+const SOLID = 0.9
+
 /** The element that holds the button. */
 export const HOST_TAG = 'nahual-ui'
 
@@ -25,7 +30,7 @@ export function find(x: number, y: number, min: number): Found | typeof HOST_TAG
     if (el.localName === HOST_TAG) return HOST_TAG
     if (el === document.body || el === document.documentElement) return
     const url = source(el)
-    if (url?.()) {
+    if (url?.() && opacity(el) > HIDDEN) {
       const { width, height } = el.getBoundingClientRect()
       if (Math.min(width, height) >= min) return { el, url }
     }
@@ -41,7 +46,15 @@ function source(el: Element): (() => string) | undefined {
 
 /** Whether nothing below can be seen, as under a menu or a video. */
 function isOpaque(el: Element): boolean {
-  if (/^(?:video|canvas|iframe|embed|object)$/.test(el.localName)) return true
-  const alpha = /^rgba\(.+, ([\d.]+)\)$/.exec(getComputedStyle(el).backgroundColor)
-  return !alpha || Number(alpha[1]) > 0.9
+  const media = /^(?:video|canvas|iframe|embed|object)$/.test(el.localName)
+  // The last number of `rgba(0, 0, 0, 0.4)` and of `oklab(0 0 0 / 0.4)`. Without it, the color is solid.
+  const alpha = media ? 1 : Number(/(?:^rgba.+,|\/) ?([\d.e-]+)\)$/.exec(getComputedStyle(el).backgroundColor)?.[1] ?? 1)
+  return alpha > SOLID && alpha * opacity(el) > SOLID
+}
+
+/** What is left of an element after its own opacity and the one of everything around it. */
+function opacity(el: Element | null): number {
+  let left = 1
+  for (; el && left > HIDDEN; el = el.parentElement ?? ((el.getRootNode() as ShadowRoot).host || null)) left *= Number(getComputedStyle(el).opacity)
+  return left
 }
