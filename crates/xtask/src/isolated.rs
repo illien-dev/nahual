@@ -20,6 +20,7 @@ pub fn has_own_clipboard() -> bool {
 }
 
 /// Whether the windows of this process are out of sight.
+#[allow(dead_code, reason = "the tests of the helper use it")]
 pub fn is_unseen() -> bool {
   unsafe { name_of(GetThreadDesktop(GetCurrentThreadId())) == DESKTOP }
 }

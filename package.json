@@ -8,7 +8,7 @@
     "build": "node extension/build.mjs",
     "types": "tsc && tsc -p tests",
     "test": "node --test \"tests/unit/*.test.ts\"",
-    "e2e": "playwright test"
+    "e2e": "cargo xtask isolated npx playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

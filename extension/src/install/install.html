@@ -1,3 +1,110 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
 <title>Nahual</title>
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="page.css">
+<style>
+  :root {
+    background: var(--page);
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 64px 24px;
+  }
+  h1 {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  .lead {
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow:
+      0 0 0 1px rgb(16 24 32 / 0.08),
+      0 10px 32px rgb(16 24 32 / 0.08);
+  }
+  .card label {
+    font-weight: 600;
+  }
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .file strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: var(--tint);
+    color: var(--accent);
+  }
+  .tile.done {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--accent);
+    color: var(--on);
+  }
+  .tile svg {
+    width: 26px;
+  }
+  .primary {
+    height: 48px;
+  }
+  .primary:disabled {
+    background: var(--soft);
+    color: var(--mute);
+    cursor: default;
+  }
+  .wait {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .wait svg {
+    flex: none;
+    width: 18px;
+    color: var(--accent);
+    animation: turn 0.9s linear infinite;
+  }
+  @keyframes turn {
+    to {
+      rotate: 1turn;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wait svg {
+      animation: none;
+    }
+  }
+</style>
+<main aria-live="polite"></main>
+<script type="module" src="install.js"></script>
+</html>

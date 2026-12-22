@@ -1,0 +1,86 @@
+import { h, icon } from '../shared/dom.ts'
+import { COPY_FORMATS, type Choice } from '../shared/formats.ts'
+import { dictionaries, strings } from '../shared/i18n.ts'
+import { send } from '../shared/messages.ts'
+import { loadSettings, saveSettings } from '../shared/settings.ts'
+
+type Download = chrome.downloads.DownloadItem
+
+const FILE = 'nahual-setup.exe'
+/** The version tells an old installer from this one among the downloads. */
+const url = `${chrome.runtime.getURL(FILE)}?${chrome.runtime.getManifest().version}`
+
+const main = document.querySelector('main')!
+const settings = await loadSettings()
+const t = strings(settings.lang, chrome.i18n.getUILanguage())
+document.documentElement.lang = t === dictionaries.es ? 'es' : 'en'
+document.title = t.installTitle
+
+const hasHelper = async () => {
+  const reply = await send({ op: 'helper' })
+  return reply.ok && !!reply.helper
+}
+
+/** Shows the download until the helper answers. */
+async function install() {
+  const status = h('span', { class: 'mute' })
+  const button = h('button', { type: 'button', class: 'primary' })
+  main.replaceChildren(
+    h('h1', {}, t.pageTitle),
+    h('p', { class: 'lead' }, t.pageText),
+    h('div', { class: 'card' }, h('div', { class: 'file' }, h('span', { class: 'tile' }, icon('save')), h('div', {}, h('strong', {}, FILE), status)), button),
+    h('p', { class: 'wait' }, icon('busy'), t.autoUpdate),
+    h('p', { class: 'mute' }, t.privacy),
+  )
+
+  let id: number | undefined
+  const find = async (query: chrome.downloads.DownloadQuery) => (await chrome.downloads.search(query))[0]
+
+  function show(item?: Download) {
+    const failed = !item || item.state === 'interrupted'
+    const ready = item?.state === 'complete'
+    const asking = !ready && !failed && item.danger !== 'safe' && item.danger !== 'accepted'
+    status.textContent = failed ? t.downloadFailed : ready ? t.downloaded : asking ? t.confirmDownload : t.downloading
+    button.textContent = failed ? t.retry : t.openInstaller
+    button.disabled = !failed && !ready
+    // Opening fails when the file was moved or deleted.
+    button.onclick = () => (ready ? chrome.downloads.open(item.id).catch(start) : start())
+  }
+
+  async function start() {
+    id = await chrome.downloads.download({ url, filename: FILE }).catch(() => undefined)
+    show(id === undefined ? undefined : await find({ id }))
+  }
+
+  chrome.downloads.onChanged.addListener(async (change) => {
+    if (change.id === id) show(await find({ id }))
+  })
+  const previous = await find({ url, state: 'complete', exists: true })
+  id = previous?.id
+  await (previous ? show(previous) : start())
+
+  while (!(await hasHelper())) await new Promise((done) => setTimeout(done, 1000))
+}
+
+async function finish() {
+  const { copy } = await loadSettings()
+  const select = h('select', { id: 'format' })
+  for (const fmt of COPY_FORMATS) select.append(h('option', { value: fmt, selected: fmt === copy.fmt }, fmt === 'Original' ? t.sameFormat : fmt))
+  select.addEventListener('change', () => saveSettings({ copy: { ...copy, fmt: select.value as Choice['fmt'] } }))
+  const close = async () => chrome.tabs.remove((await chrome.tabs.getCurrent())!.id!)
+  main.replaceChildren(
+    h('span', { class: 'tile done' }, icon('check')),
+    h('h1', {}, t.pageDone),
+    h(
+      'div',
+      { class: 'card' },
+      h('label', { for: 'format' }, t.onCopy),
+      select,
+      h('span', { class: 'mute' }, t.changeLater),
+      h('button', { type: 'button', class: 'primary', click: close }, t.closeTab),
+    ),
+  )
+}
+
+if (!(await hasHelper())) await install()
+await finish()

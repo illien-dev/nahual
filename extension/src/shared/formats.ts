@@ -20,6 +20,8 @@ export interface Job {
 
 /** Formats any image converts to. SVG is missing because pixels cannot become drawings. */
 export const TARGETS: readonly Format[] = ['PNG', 'JPG', 'WebP', 'AVIF', 'GIF', 'TIFF', 'BMP', 'ICO']
+/** What can be chosen for copying. PNG goes first: it always works. */
+export const COPY_FORMATS: readonly Choice['fmt'][] = ['PNG', 'Original', ...TARGETS.slice(1)]
 
 export const MIME: Record<Format, string> = {
   PNG: 'image/png',

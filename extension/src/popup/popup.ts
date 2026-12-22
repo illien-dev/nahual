@@ -1,5 +1,5 @@
 import { h } from '../shared/dom.ts'
-import { type Choice, isLossy, type Level, TARGETS } from '../shared/formats.ts'
+import { type Choice, COPY_FORMATS, isLossy, type Level, TARGETS } from '../shared/formats.ts'
 import { dictionaries, type Strings, strings } from '../shared/i18n.ts'
 import { send } from '../shared/messages.ts'
 import { type Corner, loadSettings, type Settings, saveSettings } from '../shared/settings.ts'
@@ -52,8 +52,7 @@ function format(kind: Kind) {
   const locked = copy && !settings.helper
   const change = (patch: Partial<Choice>) => saveSettings({ [kind]: { ...choice, ...patch } })
   const select = h('select', { id: `${kind}-format`, 'aria-label': copy ? t.copyFormat : t.saveFormat })
-  const names: Choice['fmt'][] = copy ? ['PNG', 'Original', ...TARGETS.slice(1)] : ['Original', ...TARGETS]
-  for (const fmt of names) select.append(option(fmt, fmt === 'Original' ? t.sameFormat : fmt, fmt === choice.fmt, locked && fmt !== 'PNG'))
+  for (const fmt of copy ? COPY_FORMATS : (['Original', ...TARGETS] as const)) select.append(option(fmt, fmt === 'Original' ? t.sameFormat : fmt, fmt === choice.fmt, locked && fmt !== 'PNG'))
   select.addEventListener('change', () => change({ fmt: select.value as Choice['fmt'] }))
 
   const group = h('div', { class: 'group' }, text(copy ? t.onCopy : t.onSave), h('div', { class: 'row fields' }, select, quality(kind, choice, change)))

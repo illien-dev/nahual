@@ -1,15 +1,22 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { type BrowserContext, chromium, expect, type Page, test as base, type Worker } from '@playwright/test'
 import type { Reply, Request } from '../../extension/src/shared/messages.ts'
 import { startServer } from './server.ts'
 
-type Browser = { context: BrowserContext; worker: Worker; server: Awaited<ReturnType<typeof startServer>>; downloads: string }
+export type Browser = { context: BrowserContext; worker: Worker; server: Awaited<ReturnType<typeof startServer>>; profile: string; downloads: string }
 
-export async function launch(locale = 'en-US', extension = resolve('dist/extension')): Promise<Browser & { close(): Promise<void> }> {
+/** Without `helper`, the extension does not find it even if the person has it installed. */
+export async function launch(locale = 'en-US', helper = false): Promise<Browser & { close(): Promise<void> }> {
   const profile = mkdtempSync(join(tmpdir(), 'nahual-e2e-'))
   const downloads = join(profile, 'downloads')
+  const extension = join(profile, 'extension')
+  cpSync(resolve('dist/extension'), extension, { recursive: true })
+  if (!helper) {
+    const script = join(extension, 'worker.js')
+    writeFileSync(script, readFileSync(script, 'utf8').replaceAll('nahual.helper', 'nahual.absent'))
+  }
   mkdirSync(join(profile, 'Default'))
   writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false } }))
   const server = await startServer()
@@ -18,6 +25,8 @@ export async function launch(locale = 'en-US', extension = resolve('dist/extensi
     channel: process.env.NAHUAL_BROWSER ? undefined : 'chromium',
     headless: !process.env.NAHUAL_WINDOW,
     locale,
+    // The helper keeps its files where this says.
+    env: { ...process.env, LOCALAPPDATA: profile } as Record<string, string>,
     viewport: { width: 1000, height: 800 },
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--lang=${locale}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
   })
@@ -31,7 +40,7 @@ export async function launch(locale = 'en-US', extension = resolve('dist/extensi
     await server.close()
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
   }
-  return { context, worker, server, downloads, close }
+  return { context, worker, server, profile, downloads, close }
 }
 
 /** One browser per test file and worker process: starting it is the slow part. */
