@@ -1,9 +1,9 @@
-# Image Copy: especificación
+# Nahual: especificación
 
-Fecha: 22 de diciembre de 2026. Estado: aprobada por el usuario, con SVG añadido a petición suya. Falta elegir el nombre.
+Fecha: 22 de diciembre de 2026. Estado: aprobada por el usuario, con SVG y el nombre añadidos a petición suya.
 Diseño visual aprobado: https://claude.ai/artifact/R4HUDx46Vxw7GWVuzbQTue (páginas «Español» e «Inglés»). Si este documento y el diseño visual se contradicen en algo que se ve, manda el diseño, salvo lo que la sección 14 cambia a propósito.
 
-«Image Copy» es un nombre provisional. Todos los identificadores con el nombre salen de una sola constante por lenguaje, para poder cambiarlo.
+El nombre viene del nahual mesoamericano: quien cambia de forma y sigue siendo el mismo, como la imagen que cambia de formato. Todos los identificadores con el nombre salen de una sola constante por lenguaje, para poder cambiarlo.
 
 ## 1. Qué es y por qué
 
@@ -83,7 +83,7 @@ En el equipo del usuario el navegador es **Brave 159**; Chrome no está en sus r
 ```
 página web             extensión                                     Windows
 ┌──────────────┐  URL  ┌─────────────────────────┐ mensajes nativos ┌───────────────────┐
-│ content.js   │──────▶│ service worker          │─────────────────▶│ image-copy-helper │
+│ content.js   │──────▶│ service worker          │─────────────────▶│ nahual-helper     │
 │ detecta hover│◀──────│ coordina, reconoce el   │                  │ .exe              │
 │ botón y panel│ estado│ formato, copia, guarda  │                  │ archivo al        │
 └──────────────┘       └───────────┬─────────────┘                  │ portapapeles      │
@@ -195,7 +195,7 @@ Automático: español si el idioma del navegador empieza por `es`; inglés en cu
 
 - El navegador lo abre para cada copia y se cierra al terminar. **No queda nada en memoria ni arranca con Windows.**
 - Recibe un saludo, un inicio (nombre, formato, tamaño), trozos en base64 y un final. Responde con éxito o un código de error. Límite: 256 MB por imagen.
-- Guarda el archivo en `%LOCALAPPDATA%\ImageCopyHelper\clip\` y lo pone en el portapapeles como archivo copiado (`CF_HDROP`, efecto «copiar»). En cada uso borra los de más de 24 horas, salvo el último.
+- Guarda el archivo en `%LOCALAPPDATA%\Nahual\clip\` y lo pone en el portapapeles como archivo copiado (`CF_HDROP`, efecto «copiar»). En cada uso borra los de más de 24 horas, salvo el último.
 - Si otra aplicación tiene el portapapeles abierto, reintenta durante 100 ms.
 - **Seguridad:** solo acepta el identificador de nuestra extensión; el formato debe ser uno de los conocidos y coincidir con los primeros bytes; el nombre se limpia y nunca se acepta una ruta; no usa la red ni ejecuta nada.
 
@@ -206,7 +206,7 @@ La extensión lo detecta con el saludo al abrir los ajustes y, en la página de 
 **Recorrido:** «Instalar» en los ajustes abre la página y empieza la descarga; «Abrir instalador» lo abre; «Instalar» termina. La página cambia sola a «Listo».
 
 - El mismo ejecutable decide qué es: si lo abre el navegador, es el asistente; si lo abre una persona, es el instalador.
-- Se copia a `%LOCALAPPDATA%\Programs\ImageCopyHelper\` y se registra en `HKCU` para Chrome y Brave, para Edge, y en «Aplicaciones instaladas» de Windows. No pide elevación.
+- Se copia a `%LOCALAPPDATA%\Programs\Nahual\` y se registra en `HKCU` para Chrome y Brave, para Edge, y en «Aplicaciones instaladas» de Windows. No pide elevación.
 - Ventana Win32 con controles nativos dibujados con GDI+: teclado y lector de pantalla los da Windows. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
 - Estados: instalar, instalando, listo, error y ya instalado. Con una versión más nueva se muestra «Instalar» y sustituye a la anterior.
 - Desinstalar borra archivos, registro y la carpeta `clip`. `--silent` y `--uninstall` existen para las pruebas y para Windows.
@@ -247,7 +247,7 @@ Los tamaños se comprueban en cada cambio, en CI. Los tiempos se miden en el equ
 ## 12. Repositorio
 
 ```
-image-copy/
+nahual/
 ├─ extension/        TypeScript, manifest, textos, iconos
 ├─ crates/
 │  ├─ codec/         PNG, GIF, TIFF, BMP, ICO
@@ -292,7 +292,6 @@ image-copy/
 8. El peso del panel es real, no una estimación.
 9. Pasar el cursor pide unos KB al sitio de la imagen, para no mostrar un formato supuesto.
 10. El `<svg>` escrito dentro de la página sigue fuera de esta versión: depende de los estilos de la página y copiarlo fielmente es otro trabajo.
-11. Nombre y carpeta provisionales: `image-copy`.
 
 ## 15. A criterio de quien construye
 
