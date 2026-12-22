@@ -28,6 +28,7 @@ pub enum State {
   Failed,
   Installed,
   Removed,
+  NotRemoved,
 }
 
 const WIDTH: i32 = 440;
@@ -193,6 +194,7 @@ impl Window {
       State::Working => (t.working, "", "", "", ""),
       State::Done => (t.done, t.done_text, "", t.close, ""),
       State::Failed => (t.error, t.error_text, "", t.retry, ""),
+      State::NotRemoved => (t.not_removed, t.error_text, "", t.retry, ""),
       State::Installed => (t.installed, &*version, "", t.close, t.remove),
       State::Removed => (t.removed, t.removed_text, "", t.close, ""),
     };
@@ -253,7 +255,7 @@ impl Window {
       let canvas = Canvas::new(BeginPaint(window, &mut paint), self.dpi.get());
       let (background, color, icon) = match self.state.get() {
         State::Done => (ACCENT, WHITE, Icon::Check),
-        State::Failed => (ERROR_TINT, ERROR, Icon::Warning),
+        State::Failed | State::NotRemoved => (ERROR_TINT, ERROR, Icon::Warning),
         _ => (TINT, ACCENT, Icon::Copy),
       };
       let (x, y) = (MARGIN as f32, 20.0);
@@ -309,8 +311,8 @@ impl Window {
           unsafe { PostMessageW(window as HWND, FINISHED, state as usize, 0) };
         });
       }
-      (State::Installed, SECONDARY) => {
-        self.show(window, if install::uninstall().is_ok() { State::Removed } else { State::Failed });
+      (State::Installed, SECONDARY) | (State::NotRemoved, PRIMARY) => {
+        self.show(window, if install::uninstall().is_ok() { State::Removed } else { State::NotRemoved });
       }
       _ => unsafe { _ = DestroyWindow(window) },
     }

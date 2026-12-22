@@ -8,7 +8,6 @@ use std::process::{Command, Stdio};
 use common::*;
 
 const EDGE: &str = r"HKCU\Software\Microsoft\Edge\NativeMessagingHosts\nahual.helper";
-const UNINSTALL: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nahual";
 
 #[test]
 fn installs_updates_and_leaves_nothing_behind() {
@@ -50,7 +49,7 @@ fn installs_updates_and_leaves_nothing_behind() {
   std::fs::create_dir_all(app.0.clip().join("1")).unwrap();
   std::fs::write(app.0.clip().join("1").join("a.png"), "a").unwrap();
   let status =
-    Command::new(&exe).args(["--uninstall", "--silent"]).env("LOCALAPPDATA", &app.0.0).env("TEMP", &app.0.0).status().unwrap();
+    Command::new(&exe).args(["--uninstall", "--silent"]).env("LOCALAPPDATA", &app.0.0).env("TMP", &app.0.0).status().unwrap();
   assert!(status.success());
   for key in [CHROME, EDGE, UNINSTALL] {
     assert_eq!(registry(key, None), None, "{key}");
@@ -59,4 +58,21 @@ fn installs_updates_and_leaves_nothing_behind() {
   assert!(!app.0.0.join("Nahual").exists());
 
   app.silent(&["--uninstall", "--silent"]);
+}
+
+#[test]
+fn removes_itself_when_the_temporary_folder_cannot_be_used() {
+  let Some(app) = Installed::new() else { return };
+  app.silent(&["--silent"]);
+  let nowhere = app.0.0.join("missing");
+  let status = Command::new(app.folder().join("nahual-helper.exe"))
+    .args(["--uninstall", "--silent"])
+    .env("LOCALAPPDATA", &app.0.0)
+    .env("TMP", &nowhere)
+    .env("TEMP", &nowhere)
+    .status()
+    .unwrap();
+  assert!(status.success());
+  assert!(!app.folder().exists());
+  assert_eq!(registry(UNINSTALL, None), None);
 }

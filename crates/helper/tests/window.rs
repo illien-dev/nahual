@@ -157,3 +157,25 @@ fn a_failure_can_be_tried_again() {
   window.press(VK_ESCAPE);
   window.closed();
 }
+
+#[test]
+fn removing_can_also_be_tried_again() {
+  use std::os::windows::fs::OpenOptionsExt;
+  let Some(_desktop) = unseen_desktop() else { return };
+  let Some(app) = Installed::new() else { return };
+  app.silent(&["--silent"]);
+  // Nobody else can delete a file opened like this.
+  let busy = std::fs::OpenOptions::new().read(true).share_mode(1).open(app.folder().join("nahual.helper.json")).unwrap();
+  let window = Installer::open(&app, &["--uninstall"]);
+  window.press(VK_TAB);
+  window.press(VK_SPACE);
+  window.expect("No se pudo quitar", "Couldn’t remove");
+  assert!(registry(UNINSTALL, Some("UninstallString")).is_some(), "Windows still lists it");
+  drop(busy);
+  window.press(VK_RETURN);
+  window.expect("El asistente se ha quitado", "The helper was removed");
+  assert!(!app.folder().exists());
+  assert_eq!(registry(UNINSTALL, None), None);
+  window.press(VK_ESCAPE);
+  window.closed();
+}

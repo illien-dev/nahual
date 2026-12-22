@@ -8,9 +8,9 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Registry::*;
 
+use crate::host;
 use crate::name::{HOST, NAME, ORIGIN, VERSION};
 use crate::strings::strings;
-use crate::{host, name};
 
 const EXE: &str = "nahual-helper.exe";
 /// Chrome's key is also the one of Brave and other browsers based on Chromium. Edge has its own.
@@ -72,34 +72,43 @@ pub fn install() -> io::Result<()> {
   entry.set_number("NoRepair", 1)
 }
 
-/// Removes everything that was installed or copied. What is already gone is not an error.
+/// Removes everything that was installed or copied. What is already gone is not an error. Windows keeps it in its list
+/// until the end, so a removal that fails can be tried again.
 pub fn uninstall() -> io::Result<()> {
   for browser in BROWSERS {
-    Key::delete(&format!(r"{browser}\{}", name::HOST));
+    Key::delete(&format!(r"{browser}\{HOST}"));
   }
-  Key::delete(&format!(r"{UNINSTALL}\{NAME}"));
+  let folder = folder()?;
+  if folder.exists() {
+    set_aside(&folder.join(EXE))?;
+    fs::remove_dir_all(folder)?;
+  }
   if let Some(clip) = host::clip_dir() {
     let _ = fs::remove_dir_all(&clip);
     let _ = clip.parent().map(fs::remove_dir);
   }
-  let folder = folder()?;
-  if !folder.exists() {
-    return Ok(());
-  }
-  set_aside(&folder.join(EXE))?;
-  fs::remove_dir_all(folder)
+  Key::delete(&format!(r"{UNINSTALL}\{NAME}"));
+  Ok(())
 }
 
 /// Frees the place of the program. Windows does not delete a program that is running, not even itself, but it can be
-/// moved, so it goes to the temporary folder. It never leaves more than one there.
+/// moved inside the same disk: to the temporary folder or, when that one is somewhere else, to the one of the programs
+/// of the person. It never leaves more than one there.
 fn set_aside(exe: &Path) -> io::Result<()> {
   if !exe.exists() || fs::remove_file(exe).is_ok() {
     return Ok(());
   }
-  let temp = std::env::temp_dir();
-  let aside = |n| temp.join(format!("nahual-helper-{n}.old"));
-  let free = (0..100).map(aside).find(|path| !path.exists() || fs::remove_file(path).is_ok());
-  fs::rename(exe, free.ok_or(io::ErrorKind::ResourceBusy)?)
+  let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+  let mut result = Err(io::ErrorKind::ResourceBusy.into());
+  for folder in [Some(std::env::temp_dir()), local].into_iter().flatten() {
+    let aside = (0..100).map(|n| folder.join(format!("nahual-helper-{n}.old")));
+    let Some(free) = aside.into_iter().find(|path| !path.exists() || fs::remove_file(path).is_ok()) else { continue };
+    result = fs::rename(exe, free);
+    if result.is_ok() {
+      break;
+    }
+  }
+  result
 }
 
 struct Key(HKEY);

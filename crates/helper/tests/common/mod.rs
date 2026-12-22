@@ -163,6 +163,7 @@ fn clipboard<T>(format: u32, read: impl FnOnce(*mut core::ffi::c_void) -> T) -> 
   }
 }
 
+pub const UNINSTALL: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nahual";
 pub const CHROME: &str = r"HKCU\Software\Google\Chrome\NativeMessagingHosts\nahual.helper";
 
 /// A value as Windows sees it, or nothing when the key is missing.
@@ -181,16 +182,19 @@ pub fn registry(key: &str, value: Option<&str>) -> Option<String> {
 }
 
 /// The program installed in a temporary folder but with the real registry keys. It removes itself.
-pub struct Installed(pub Home);
+pub struct Installed(pub Home, #[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Installed {
   /// Nothing when the person using this computer has it installed: the tests would remove it.
   pub fn new() -> Option<Self> {
+    // There is only one registry.
+    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+    let guard = ONE_BY_ONE.lock().unwrap_or_else(|e| e.into_inner());
     let free = registry(CHROME, None).is_none();
     if !free {
       eprintln!("SKIPPED: the helper is installed on this computer");
     }
-    free.then(|| Self(Home::new()))
+    free.then(|| Self(Home::new(), guard))
   }
 
   pub fn silent(&self, args: &[&str]) {
