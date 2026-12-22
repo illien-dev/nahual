@@ -19,18 +19,19 @@ mod isolated;
 
 /// Holds the private clipboard. Gives nothing in the test the person started, which runs again in private instead.
 pub fn private_clipboard() -> Option<MutexGuard<'static, ()>> {
-  again(isolated::has_own_clipboard(), isolated::run)
+  again(isolated::has_own_clipboard, isolated::run)
 }
 
 /// The same for tests that open windows, which are drawn where nobody sees them.
 pub fn unseen_desktop() -> Option<MutexGuard<'static, ()>> {
-  again(isolated::is_unseen(), isolated::run_unseen)
+  again(isolated::is_unseen, isolated::run_unseen)
 }
 
-fn again(ready: bool, run: fn(&str) -> u32) -> Option<MutexGuard<'static, ()>> {
+fn again(ready: fn() -> bool, run: fn(&str) -> u32) -> Option<MutexGuard<'static, ()>> {
   static ONE_BY_ONE: Mutex<()> = Mutex::new(());
   let guard = ONE_BY_ONE.lock().unwrap_or_else(|e| e.into_inner());
-  if ready {
+  // Asked in turn: while another test starts its private copy, this whole process seems to be private too.
+  if ready() {
     return Some(guard);
   }
   let thread = std::thread::current();
@@ -69,8 +70,9 @@ impl Home {
     command
   }
 
-  /// Sends raw bytes and gives the answers.
+  /// Sends raw bytes and gives the answers. The only way to reach a clipboard, so it must be a private one.
   pub fn raw(&self, origin: &str, input: &[u8]) -> Vec<String> {
+    assert!(isolated::has_own_clipboard(), "this is the clipboard of the person");
     let mut child = self.command(&[origin, "--parent-window=0"]).spawn().unwrap();
     // The program may stop reading after an error.
     let _ = child.stdin.take().unwrap().write_all(input);
@@ -89,7 +91,6 @@ impl Home {
     self.raw(ORIGIN, &frames(messages))
   }
 
-  /// Only for what must fail before reaching the clipboard, unless it is private.
   pub fn copy(&self, name: &str, fmt: &str, bytes: &[u8], chunk: usize) -> Vec<String> {
     self.talk(&copy_messages(name, fmt, bytes, bytes.len() as u64, chunk))
   }

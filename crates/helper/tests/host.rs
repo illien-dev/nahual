@@ -11,6 +11,7 @@ fn error(code: &str) -> Vec<String> {
 
 #[test]
 fn says_its_version() {
+  let Some(_clipboard) = private_clipboard() else { return };
   let home = Home::new();
   assert_eq!(
     home.talk(&[r#"{"op":"hello"}"#.into()]),
@@ -68,6 +69,7 @@ fn an_svg_can_also_be_pasted_as_a_drawing() {
 
 #[test]
 fn another_extension_is_refused() {
+  let Some(_clipboard) = private_clipboard() else { return };
   let home = Home::new();
   let hello = frames(&[r#"{"op":"hello"}"#.into()]);
   assert_eq!(home.raw("chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/", &hello), error("origin"));
@@ -75,6 +77,7 @@ fn another_extension_is_refused() {
 
 #[test]
 fn what_is_not_the_announced_format_is_refused() {
+  let Some(_clipboard) = private_clipboard() else { return };
   let home = Home::new();
   assert_eq!(home.copy("x", "WebP", &fixture("photo.jpg"), 1 << 20), error("format"));
   assert_eq!(home.copy("x", "PNG", b"MZ\x90\0 a program", 1 << 20), error("format"));
@@ -86,6 +89,7 @@ fn what_is_not_the_announced_format_is_refused() {
 
 #[test]
 fn a_size_that_does_not_match_is_refused() {
+  let Some(_clipboard) = private_clipboard() else { return };
   let home = Home::new();
   let bytes = fixture("photo.webp");
   let size = bytes.len() as u64;
@@ -97,6 +101,7 @@ fn a_size_that_does_not_match_is_refused() {
 
 #[test]
 fn broken_messages_leave_nothing_behind() {
+  let Some(_clipboard) = private_clipboard() else { return };
   let home = Home::new();
   let bytes = fixture("photo.webp");
   let whole = frames(&copy_messages("x", "WebP", &bytes, bytes.len() as u64, 10_000));
