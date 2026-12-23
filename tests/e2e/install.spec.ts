@@ -30,3 +30,18 @@ test('the install page explains what the browser asks and lets the person try ag
   await expect(page.getByText('Downloading', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => (globalThis as any).fake.starts)).toBe(3)
 })
+
+test('the logo wakes up when the helper answers', async ({ page, browserWithExtension: { worker } }) => {
+  await page.addInitScript(() => {
+    chrome.runtime.sendMessage = (async () => ({ ok: true, helper: (globalThis as any).helper })) as never
+    chrome.downloads.search = chrome.downloads.download = (async () => []) as never
+  })
+  await page.goto(new URL('install.html', worker.url()).href)
+  const logo = page.locator('.logo')
+  await expect(page.getByRole('heading')).toHaveText('Copy in any format')
+  await expect(logo).toBeVisible()
+  await expect(logo).not.toHaveClass(/awake/)
+  await page.evaluate(() => Object.assign(globalThis, { helper: true }))
+  await expect(page.getByRole('heading')).not.toHaveText('Copy in any format')
+  await expect(logo).toHaveClass(/awake/)
+})

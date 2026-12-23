@@ -119,6 +119,14 @@ test('the page never sees clicks on the button as its own', async ({ page, brows
   expect(await page.evaluate(() => document.activeElement!.id), 'the focus stays where it was').toBe('i')
 })
 
+test('the logo changes shape when the panel opens', async ({ page, browserWithExtension: { worker, server } }) => {
+  const ui = await open(page, server.page(`<img id=t src="${server.img('img/photo.jpg')}" style="${BIG}">`), worker)
+  await ui.hover('#t')
+  await ui.expect({ logo: '' })
+  await ui.click('More formats and quality')
+  await ui.expect({ logo: 'awake' })
+})
+
 test('the panel shows the real size of the file', async ({ page, browserWithExtension: { worker, server, downloads } }) => {
   const ui = await open(page, server.page(`<img id=t src="${server.img('as/photo.jpg/panel.jpg')}" style="${BIG}">`), worker)
   await ui.hover('#t')

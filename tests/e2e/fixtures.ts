@@ -110,7 +110,7 @@ export async function download(downloads: string, name: string): Promise<Buffer>
 }
 
 type Control = { name: string; pressed: string | null; disabled: boolean; x: number; y: number; w: number; h: number }
-type Snapshot = { chip: string; status: string; panel: string; tip: string; controls: Control[]; bar: { left: number; top: number; right: number; bottom: number } }
+type Snapshot = { chip: string; status: string; panel: string; tip: string; logo: 'awake' | 'asleep' | ''; controls: Control[]; bar: { left: number; top: number; right: number; bottom: number } }
 
 /** Reads and uses the button the way a person does. Its shadow root is closed, so only the extension can look inside. */
 export class Ui {
@@ -146,8 +146,10 @@ export class Ui {
         const under = root.querySelector('.pill button:hover')
         const style = under && getComputedStyle(under, '::after')
         const tip = style?.opacity === '1' ? style.content.slice(1, -1) : ''
+        const mark = root.querySelector('.logo')
+        const logo = mark ? (mark.matches('.awake') ? 'awake' : 'asleep') : ''
         const { left, top, right, bottom } = bar.getBoundingClientRect()
-        return { chip: text('.chip'), status: text('[role=status], [role=alert]'), panel: text('.panel'), tip, controls, bar: { left, top, right, bottom } }
+        return { chip: text('.chip'), status: text('[role=status], [role=alert]'), panel: text('.panel'), tip, logo, controls, bar: { left, top, right, bottom } }
       }
       const frames = await chrome.scripting.executeScript({ target: { tabId: tab!.id!, allFrames: true }, func: read })
       return (frames.map((f) => f.result).find(Boolean) ?? null) as Snapshot | null
@@ -179,7 +181,7 @@ export class Ui {
     await this.#page.mouse.click(x, y)
   }
 
-  async expect(part: Partial<Record<'chip' | 'status' | 'panel' | 'tip', string | RegExp>>) {
+  async expect(part: Partial<Record<'chip' | 'status' | 'panel' | 'tip' | 'logo', string | RegExp>>) {
     for (const [key, value] of Object.entries(part))
       await expect.poll(async () => (await this.snapshot())?.[key as 'chip'] ?? null, { message: key }).toEqual(typeof value === 'string' ? value : expect.stringMatching(value))
   }

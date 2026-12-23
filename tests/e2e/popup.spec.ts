@@ -172,6 +172,61 @@ test('pages of the browser cannot be switched', async ({ page, context, browserW
   await expect(panel.getByRole('switch')).toBeDisabled()
 })
 
+test('the logo changes shape when the settings open, and sleeps where it is off', async ({ page, context, browserWithExtension: { worker, server } }) => {
+  await page.goto(server.page('text'))
+  const panel = await popup(context, worker, page)
+  const logo = panel.locator('.logo')
+  const ear = () => logo.locator('.ear').evaluate((el) => el.getBoundingClientRect().width)
+  await expect(logo).toHaveClass(/awake/)
+  await expect.poll(ear).toBeGreaterThan(5)
+  await expect.poll(() => logo.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+  await logo.evaluate((el) => {
+    Object.assign(globalThis, { changes: 0 })
+    el.addEventListener('transitionrun', () => (globalThis as any).changes++)
+  })
+  const changes = () => panel.evaluate(() => (globalThis as any).changes as number)
+  // Another setting draws everything again, but it is not another opening.
+  await pick(panel, 'Format when downloading', 'WebP')
+  await expect(panel.getByRole('slider', { name: 'Quality when downloading' })).toBeVisible()
+  expect(await changes()).toBe(0)
+  await panel.getByRole('switch').click()
+  await expect(logo).not.toHaveClass(/awake/)
+  await expect.poll(ear).toBe(0)
+  expect(await changes()).toBeGreaterThan(0)
+})
+
+test('without animations the logo is simply there', async ({ page, context, browserWithExtension: { worker, server } }) => {
+  await page.goto(server.page('text'))
+  const panel = await popup(context, worker, page)
+  await panel.emulateMedia({ reducedMotion: 'reduce' })
+  await panel.reload()
+  await expect(panel.locator('.logo')).toHaveClass(/awake/)
+  expect(await panel.locator('.logo').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+})
+
+test('the icon is the logo', async ({ context, browserWithExtension: { worker } }) => {
+  const panel = await popup(context, worker)
+  const pixel = (path: string, x: number, y: number) =>
+    panel.evaluate(
+      async ([path, x, y]) => {
+        const bitmap = await createImageBitmap(await (await fetch(path)).blob())
+        const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+        g.drawImage(bitmap, 0, 0)
+        return [...g.getImageData(x, y, 1, 1).data]
+      },
+      [path, x, y] as const,
+    )
+  for (const size of [16, 32, 48]) {
+    expect(await pixel(`icons/${size}.png`, size / 2, 1), `${size}`).toEqual([255, 158, 27, 255])
+    expect(await pixel(`icons/${size}.png`, Math.round(size * 0.2), Math.round(size * 0.72)), `${size}`).not.toEqual([255, 158, 27, 255])
+  }
+  // The opening falls on whole pixels: between two it would look like dirt.
+  for (const x of [7, 8]) expect(await pixel('icons/16.png', x, 9)).toEqual([255, 158, 27, 255])
+  // The store asks for this one with room around it.
+  expect(await pixel('icons/128.png', 64, 14)).toEqual([0, 0, 0, 0])
+  expect(await pixel('icons/128.png', 64, 18)).toEqual([255, 158, 27, 255])
+})
+
 test('the shortcuts shown are the ones in the browser', async ({ page, context, browserWithExtension: { worker, server } }) => {
   await page.goto(server.page('text'))
   const panel = await popup(context, worker, page)

@@ -30,13 +30,20 @@ pub struct Canvas {
 }
 
 pub enum Icon {
-  Copy,
-  Check,
   Warning,
   /// Turned by some degrees.
   Busy(f32),
   Minimize,
   Close,
+}
+
+/// How far each part of the logo has gone, from 0 to 1. The first drawing is a full moon with round eyes.
+pub struct Pose {
+  pub risen: f32,
+  pub split: f32,
+  pub shut: f32,
+  pub ear: f32,
+  pub slit: f32,
 }
 
 impl Canvas {
@@ -51,12 +58,68 @@ impl Canvas {
   }
 
   pub fn fill(&self, [x, y, w, h]: [f32; 4], radius: f32, color: u32) {
-    let path = Path::round([x, y, w, h].map(|v| v * self.scale), radius * self.scale);
+    self.paint(&Path::round([x, y, w, h].map(|v| v * self.scale), radius * self.scale), 0xff00_0000 | color);
+  }
+
+  fn paint(&self, path: &Path, color: u32) {
     unsafe {
       let mut brush = null_mut();
-      GdipCreateSolidFill(0xff00_0000 | color, &mut brush);
+      GdipCreateSolidFill(color, &mut brush);
       GdipFillPath(self.graphics, brush.cast(), path.0);
       GdipDeleteBrush(brush.cast());
+    }
+  }
+
+  /// The logo on its tile. The numbers are the ones of `brand/logo/nahual-symbol-color.svg`, 256 units wide.
+  pub fn logo(&self, [x, y]: [f32; 2], size: f32, pose: &Pose, tile: u32, ink: u32) {
+    self.fill([x, y, size, size], size * 58.0 / 256.0, tile);
+    let unit = size / 256.0 * self.scale;
+    let grown = 0.8 * (0.8 + 0.2 * pose.risen);
+    // From the middle of the moon, which is a little below the middle of the tile.
+    let up = 17.0 * (1.0 - pose.split);
+    let at = |px: f32, py: f32| {
+      [x * self.scale + (128.0 + (px - 128.0) * grown) * unit, y * self.scale + (141.6 + (py - up - 145.0) * grown) * unit]
+    };
+    let oval = |path: &Path, cx: f32, cy: f32, rx: f32, ry: f32, start, sweep| {
+      let [left, top] = at(cx - rx, cy - ry);
+      path.arc([left, top, 2.0 * rx * grown * unit, 2.0 * ry * grown * unit], start, sweep);
+    };
+    let curve = |path: &Path, points: [[f32; 2]; 4]| path.curve(points.map(|[px, py]| at(px, py)));
+    let apart = 7.0 * (1.0 - pose.split);
+    let ink = ((255.0 * pose.risen) as u32) << 24 | ink;
+    let tile = 0xff00_0000 | tile;
+
+    let left = Path::new();
+    oval(&left, 121.0 + apart, 145.0, 98.0, 98.0, 90.0, 180.0);
+    self.paint(&left, ink);
+    let right = Path::new();
+    oval(&right, 135.0 - apart, 145.0, 98.0, 98.0, 270.0, 180.0);
+    self.paint(&right, ink);
+    if pose.ear > 0.0 {
+      // It grows from where it meets the side.
+      let grow = |[px, py]: [f32; 2]| [233.0 - apart + (px - 233.0) * pose.ear, 145.0 + (py - 145.0) * pose.ear];
+      let ear = Path::new();
+      curve(&ear, [[160.9, 50.5], [174.4, 54.2], [181.6, 55.9], [194.8, 44.9]].map(grow));
+      let [cx, cy] = grow([224.0, 32.2]);
+      oval(&ear, cx, cy, 9.0 * pose.ear, 9.0 * pose.ear, 230.0, 130.0);
+      let [[x1, y1], [x2, y2]] = [[233.0, 145.0], [215.0, 145.0]].map(grow).map(|[px, py]| at(px, py));
+      ear.line([x1, y1, x2, y2]);
+      self.paint(&ear, ink);
+    }
+    for (cx, open) in [(75.0 + apart, 1.0), (181.0 - apart, 1.0 - pose.shut)] {
+      if open > 0.0 {
+        let eye = Path::new();
+        oval(&eye, cx, 140.0, 16.0, 16.0 * open, 0.0, 360.0);
+        self.paint(&eye, tile);
+      }
+    }
+    if pose.slit > 0.0 {
+      let slit = Path::new();
+      for side in [1.0, -1.0] {
+        let point = |across: f32, down: f32| [181.0 - apart + across * side, 140.0 + down * side * pose.slit];
+        curve(&slit, [point(0.0, -25.0), point(13.3, -11.0), point(13.3, 11.0), point(0.0, 25.0)]);
+      }
+      self.paint(&slit, tile);
     }
   }
 
@@ -78,18 +141,6 @@ impl Canvas {
       path
     };
     match icon {
-      Icon::Copy => {
-        let front = Path::round([at(7.0, x), at(7.0, y), 10.0 * unit, 10.0 * unit], 2.5 * unit);
-        let back = Path::new();
-        let arc =
-          |cx: f32, cy: f32, start, sweep| back.arc([at(cx - 2.0, x), at(cy - 2.0, y), 4.0 * unit, 4.0 * unit], start, sweep);
-        arc(11.2, 5.5, -26.6, -63.4);
-        arc(5.5, 5.5, -90.0, -90.0);
-        arc(5.5, 11.2, 180.0, -63.4);
-        self.stroke(&front, 1.6 * size / 20.0, color);
-        self.stroke(&back, 1.6 * size / 20.0, color);
-      }
-      Icon::Check => self.stroke(&line(&[[4.5, 10.5], [8.1, 14.1], [15.5, 6.1]]), 2.0 * size / 20.0, color),
       Icon::Busy(angle) => {
         let arc = Path::new();
         arc.arc([at(3.0, x), at(3.0, y), 14.0 * unit, 14.0 * unit], angle, 100.0);
@@ -152,6 +203,10 @@ impl Path {
 
   fn arc(&self, [x, y, w, h]: [f32; 4], start: f32, sweep: f32) {
     unsafe { GdipAddPathArc(self.0, x, y, w, h, start, sweep) };
+  }
+
+  fn curve(&self, [a, b, c, d]: [[f32; 2]; 4]) {
+    unsafe { GdipAddPathBezier(self.0, a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]) };
   }
 
   fn line(&self, [x1, y1, x2, y2]: [f32; 4]) {

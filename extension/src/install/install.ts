@@ -1,8 +1,10 @@
 import { h, icon } from '../shared/dom.ts'
 import { COPY_FORMATS, type Choice } from '../shared/formats.ts'
-import { dictionaries, strings } from '../shared/i18n.ts'
+import { spoken } from '../shared/i18n.ts'
+import { logo, wake } from '../shared/logo.ts'
 import { send } from '../shared/messages.ts'
 import { SETUP } from '../shared/name.ts'
+import { pages } from '../shared/pages.ts'
 import { select } from '../shared/select.ts'
 import { loadSettings, saveSettings } from '../shared/settings.ts'
 
@@ -12,9 +14,10 @@ type Download = chrome.downloads.DownloadItem
 const url = `${chrome.runtime.getURL(SETUP)}?${chrome.runtime.getManifest().version}`
 
 const main = document.querySelector('main')!
+const mark = logo()
 const settings = await loadSettings()
-const t = strings(settings.lang, chrome.i18n.getUILanguage())
-document.documentElement.lang = t === dictionaries.es ? 'es' : 'en'
+const lang = (document.documentElement.lang = spoken(settings.lang, chrome.i18n.getUILanguage()))
+const t = pages[lang]
 document.title = t.installTitle
 
 const hasHelper = async () => {
@@ -27,6 +30,7 @@ async function install() {
   const status = h('span', { class: 'mute' })
   const button = h('button', { type: 'button', class: 'primary' })
   main.replaceChildren(
+    mark,
     h('h1', {}, t.pageTitle),
     h('p', { class: 'lead' }, t.pageText),
     h('div', { class: 'card' }, h('div', { class: 'file' }, h('span', { class: 'tile' }, icon('save')), h('div', {}, h('strong', {}, SETUP), status)), button),
@@ -77,7 +81,7 @@ async function finish() {
   draw()
   const close = async () => chrome.tabs.remove((await chrome.tabs.getCurrent())!.id!)
   main.replaceChildren(
-    h('span', { class: 'tile done' }, icon('check')),
+    mark,
     h('h1', {}, t.pageDone),
     h(
       'div',
@@ -88,6 +92,7 @@ async function finish() {
       h('button', { type: 'button', class: 'primary', click: close }, t.closeTab),
     ),
   )
+  wake(mark)
 }
 
 if (!(await hasHelper())) await install()

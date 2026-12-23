@@ -183,6 +183,12 @@ Se guardan en `storage.sync`, salvo «Al copiar» y el estado del asistente, que
 
 Desactivar un sitio lo excluye del registro del script: en sus páginas no se carga nada. Los iframes de otros dominios sí reciben `content.js`, que al primer uso comprueba el sitio principal y deja de escuchar.
 
+### Identidad
+- Colores y logo de `brand/`. La paleta está una sola vez en `shared/palette.css`, clara y oscura; el instalador tiene su copia en `window.rs` y una prueba comprueba que coinciden y que todo texto se lee (4,5:1; líneas y controles, 3:1).
+- El cempasúchil es solo superficie, con obsidiana encima. Para texto y líneas sobre claro se usa su versión oscura, `--strong`.
+- **El logo cambia de forma.** Dormido es una luna llena; despierto, media luna se ha vuelto animal. Despierta al abrir los ajustes y el panel de formatos, y se duerme si la extensión se desactiva en ese sitio. En la página de instalación y en el instalador, despierta cuando el asistente queda instalado.
+- Tarda 0,7 s, no retrasa nada y no aparece en el botón sobre la imagen. Sin animaciones en el sistema, pasa directamente a la forma final.
+
 ### Teclado
 `Alt+C` copia y `Alt+S` descarga la imagen bajo el cursor, con los valores por defecto. Se declaran como comandos del navegador, que la persona puede cambiar.
 
@@ -208,7 +214,7 @@ La extensión lo detecta con el saludo al abrir los ajustes y, en la página de 
 
 - El mismo ejecutable decide qué es: si lo abre el navegador, es el asistente; si lo abre una persona, es el instalador.
 - Se copia a `%LOCALAPPDATA%\Programs\Nahual\` y se registra en `HKCU` para Chrome y Brave, para Edge, y en «Aplicaciones instaladas» de Windows. No pide elevación.
-- Ventana dibujada entera por Nahual con GDI+, también la barra superior, en claro u oscuro según Windows. Debajo siguen siendo controles de Windows: teclado y lector de pantalla los da el sistema. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
+- Ventana dibujada entera por Nahual con GDI+, también la barra superior, en claro u oscuro según Windows. Debajo siguen siendo controles de Windows: teclado y lector de pantalla los da el sistema. El recuadro central es el logo animado; si instalar tarda más de 0,3 s, muestra espera. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
 - Antes de esa ventana, Windows puede mostrar su propio aviso para archivos descargados. Ningún programa puede cambiarlo; con firma digital muestra el nombre del editor.
 - Estados: instalar, instalando, listo, error y ya instalado. Con una versión más nueva se muestra «Instalar» y sustituye a la anterior.
 - Desinstalar borra archivos, registro y la carpeta `clip`. `--silent` y `--uninstall` existen para las pruebas y para Windows.

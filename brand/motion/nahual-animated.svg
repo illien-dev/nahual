@@ -1,0 +1,16 @@
+<!-- made with kothar · https://github.com/ilien-dev/kothar -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><style>
+.moon{transform-box:view-box;transform-origin:50% 57%;animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+.l{animation:left .4s .95s cubic-bezier(.3,1.5,.5,1) both}
+.r{animation:right .4s .95s cubic-bezier(.3,1.5,.5,1) both}
+.ear{transform-box:view-box;transform-origin:233px 145px;animation:grow .5s 1.05s cubic-bezier(.2,.8,.2,1) both}
+.round{transform-box:fill-box;transform-origin:center;animation:shut .16s .65s ease-in both}
+.slit{transform-box:fill-box;transform-origin:center;animation:open .3s 1.1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+@keyframes left{from{transform:translateX(7.5px)}to{transform:none}}
+@keyframes right{from{transform:translateX(-7.5px)}to{transform:none}}
+@keyframes grow{from{transform:scale(0)}to{transform:none}}
+@keyframes shut{from{transform:none}to{transform:scaleY(0)}}
+@keyframes open{from{transform:scaleY(0)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.moon,.l,.r,.ear,.round,.slit{animation:none}}
+</style><mask id="nahual-eye" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><path fill="#fff" d="M0 0H256V256H0Z"/><circle class="round" fill="#000" cx="181" cy="140" r="16" transform="scale(1 0)"/><path class="slit" fill="#000" d="M181 115A36.2 36.2 0 0 1 181 165A36.2 36.2 0 0 1 181 115Z"/></mask><rect width="256" height="256" rx="58" fill="#FF9E1B"/><g fill="#17131F" transform="translate(25.6 25.6) scale(0.8)"><g class="moon"><g class="l"><path fill-rule="evenodd" d="M121 243A98 98 0 0 1 121 47ZM59 140a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"/></g><g class="r"><g mask="url(#nahual-eye)"><path d="M135 47A98 98 0 0 1 135 243Z"/><path class="ear" d="M160.9 50.5C174.4 54.2 181.6 55.9 194.8 44.9L218.2 25.3A9 9 0 0 1 233 32.2V145H215Z"/></g></g></g></g></svg>

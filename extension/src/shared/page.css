@@ -1,39 +1,9 @@
 /* Shared by the pages of the extension. */
 :root {
-  --bg: #fff;
-  --page: #f4f6f7;
-  --ink: #16191d;
-  --mute: #59626a;
-  --soft: #edf0f2;
-  --edge: #cdd4d8;
-  --off: #7a858c;
-  --accent: #0b6e4f;
-  --accent-hover: #085a40;
-  --tint: #dcebe5;
-  --on: #fff;
-  --hover: #e4e9eb;
-  --picture: #d5dbde;
   color-scheme: light dark;
   font: 400 14px/1.4 system-ui, sans-serif;
   color: var(--ink);
   background: var(--bg);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1f2529;
-    --page: #15191c;
-    --ink: #f1f4f5;
-    --mute: #aeb8be;
-    --soft: #2d353a;
-    --edge: #4b565d;
-    --off: #69747b;
-    --accent: #4cc596;
-    --accent-hover: #6bd3aa;
-    --tint: #1d3d32;
-    --on: #06281c;
-    --hover: #343d43;
-    --picture: #4a555c;
-  }
 }
 * {
   box-sizing: border-box;
@@ -98,7 +68,7 @@ button {
   color: inherit;
   box-shadow:
     0 0 0 1px var(--edge),
-    0 12px 32px rgb(16 24 32 / 0.24);
+    0 12px 32px rgb(23 19 31 / 0.24);
   user-select: none;
 }
 .list [role="option"] {
@@ -117,7 +87,7 @@ button {
 }
 .list [aria-selected="true"] {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--strong);
 }
 .list [aria-disabled="true"] {
   color: var(--mute);
@@ -170,7 +140,7 @@ button {
   }
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--strong);
   outline-offset: 2px;
 }
 .primary {

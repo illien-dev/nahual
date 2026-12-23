@@ -17,7 +17,7 @@ use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
 
-use crate::draw::{Canvas, GdiPlus, Icon};
+use crate::draw::{Canvas, GdiPlus, Icon, Pose};
 use crate::install;
 use crate::name::{NAME, VERSION};
 use crate::registry::Key;
@@ -44,7 +44,7 @@ const BUTTON_HEIGHT: i32 = 48;
 /// The two small buttons of the corner.
 const CORNER: [i32; 2] = [36, 32];
 
-/// The same colors as the extension, as `0xRRGGBB`.
+/// The colors of `extension/src/shared/palette.css`, as `0xRRGGBB`.
 struct Palette {
   back: u32,
   ink: u32,
@@ -56,34 +56,38 @@ struct Palette {
   /// On top of the accent.
   on: u32,
   tint: u32,
+  /// Lines: the accent cannot be seen on white.
+  strong: u32,
   error: u32,
   error_tint: u32,
 }
 
 const LIGHT: Palette = Palette {
   back: 0xffffff,
-  ink: 0x16191d,
-  mute: 0x59626a,
-  edge: 0xcdd4d8,
-  hover: 0xeef1f2,
-  accent: 0x0b6e4f,
-  accent_hover: 0x085a40,
-  on: 0xffffff,
-  tint: 0xdcebe5,
+  ink: 0x17131f,
+  mute: 0x645c6e,
+  edge: 0xd9cdbc,
+  hover: 0xefe6d9,
+  accent: 0xff9e1b,
+  accent_hover: 0xffb347,
+  on: 0x17131f,
+  tint: 0xffecd1,
+  strong: 0x8f4a00,
   error: 0xb3261e,
   error_tint: 0xfbe4e1,
 };
 
 const DARK: Palette = Palette {
-  back: 0x1f2529,
-  ink: 0xf1f4f5,
-  mute: 0xaeb8be,
-  edge: 0x4b565d,
-  hover: 0x343d43,
-  accent: 0x4cc596,
-  accent_hover: 0x6bd3aa,
-  on: 0x06281c,
-  tint: 0x1d3d32,
+  back: 0x221d2c,
+  ink: 0xfbf6ef,
+  mute: 0xb9b0c4,
+  edge: 0x51485f,
+  hover: 0x3a3348,
+  accent: 0xff9e1b,
+  accent_hover: 0xffb347,
+  on: 0x17131f,
+  tint: 0x40301f,
+  strong: 0xff9e1b,
   error: 0xf2a29b,
   error_tint: 0x4a2623,
 };
@@ -92,6 +96,13 @@ const DARK: Palette = Palette {
 fn palette() -> &'static Palette {
   let theme = Key::open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
   if theme.and_then(|key| key.number("AppsUseLightTheme")) == Some(0) { &DARK } else { &LIGHT }
+}
+
+/// The person can turn off the animations of Windows.
+fn moves() -> bool {
+  let mut on = 1;
+  unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+  on != 0
 }
 
 /// Shows `&` as it is.
@@ -103,13 +114,22 @@ const SECONDARY: i32 = 100;
 /// Escape also sends this one.
 const CLOSE: i32 = IDCANCEL;
 const MINIMIZE: i32 = 101;
-/// Turns the sign of what is still going on.
-const TURN: usize = 1;
+/// Moves what is drawn in the tile.
+const MOVE: usize = 1;
+/// How long the window takes to appear and the logo to change, in milliseconds.
+const RISE: f32 = 450.0;
+const CHANGE: f32 = 700.0;
+/// Installing in less than this shows no sign of waiting.
+const WAIT: f32 = 300.0;
 /// Sent by the thread that installs when it ends.
 const FINISHED: u32 = WM_APP;
 
 struct Window {
   state: Cell<State>,
+  /// When it came to that state.
+  since: Cell<u64>,
+  /// The person wants to see things move.
+  moves: bool,
   dpi: Cell<u32>,
   colors: &'static Palette,
   background: HBRUSH,
@@ -181,6 +201,8 @@ pub fn run(state: State) {
     };
     let parts = Window {
       state: Cell::new(state),
+      since: Cell::new(0),
+      moves: moves(),
       dpi: Cell::new(GetDpiForWindow(window)),
       colors,
       background,
@@ -246,6 +268,7 @@ impl Window {
 
   fn show(&self, window: HWND, state: State) {
     self.state.set(state);
+    self.since.set(unsafe { GetTickCount64() });
     let t = strings();
     let version = format!("{} {}", t.version, install::installed_version().as_deref().unwrap_or(VERSION));
     let (title, text, note, primary, secondary) = match state {
@@ -265,13 +288,10 @@ impl Window {
         ShowWindow(control, if text.is_empty() { SW_HIDE } else { SW_SHOW });
       }
     }
-    let working = state == State::Working;
     unsafe {
       self.arrange();
-      if working {
-        SetTimer(window, TURN, 15, None);
-      } else {
-        KillTimer(window, TURN);
+      SetTimer(window, MOVE, 15, None);
+      if state != State::Working {
         SetFocus(self.primary);
       }
       InvalidateRect(window, null(), 1);
@@ -296,6 +316,33 @@ impl Window {
     place(self.minimize, WIDTH - 10 - 2 * width, 8, width, height);
   }
 
+  fn elapsed(&self) -> f32 {
+    (unsafe { GetTickCount64() } - self.since.get()) as f32
+  }
+
+  /// The logo is asleep until the helper is there.
+  fn pose(&self) -> Pose {
+    let time = if self.moves { self.elapsed() } else { f32::MAX };
+    let (risen, time) = match self.state.get() {
+      State::Installed => (time / RISE, time - RISE),
+      State::Done => (1.0, time),
+      State::Removed => (1.0, CHANGE - 2.0 * time),
+      State::Ready => (time / RISE, 0.0),
+      _ => (1.0, 0.0),
+    };
+    let part = |start: f32, end: f32| ((time - start) / (end - start)).clamp(0.0, 1.0);
+    let slow = |t: f32| 1.0 - (1.0 - t).powi(3);
+    // Goes a little too far and comes back.
+    let jump = |t: f32| 1.0 + 2.7 * (t - 1.0).powi(3) + 1.7 * (t - 1.0).powi(2);
+    Pose {
+      risen: slow(risen.min(1.0)),
+      shut: part(0.0, 140.0),
+      split: jump(part(180.0, 560.0)),
+      ear: slow(part(260.0, CHANGE)),
+      slit: slow(part(260.0, 600.0)),
+    }
+  }
+
   /// Draws out of sight first, so what moves does not blink.
   fn paint(&self, window: HWND) {
     let c = self.colors;
@@ -310,22 +357,28 @@ impl Window {
       FillRect(dc, &all, self.background);
 
       let canvas = Canvas::new(dc, self.dpi.get());
-      let (background, color, icon) = match self.state.get() {
-        State::Ready | State::Installed => (c.accent, c.on, Icon::Copy),
-        State::Working => (c.tint, c.accent, Icon::Busy((GetTickCount64() * 2 / 5 % 360) as f32)),
-        State::Done => (c.accent, c.on, Icon::Check),
-        State::Removed => (c.tint, c.accent, Icon::Check),
-        State::Failed | State::NotRemoved => (c.error_tint, c.error, Icon::Warning),
+      let (x, y, size) = ((WIDTH - TILE) as f32 / 2.0, TILE_TOP as f32, TILE as f32);
+      let sign = |icon, background, color| {
+        canvas.fill([x, y, size, size], 14.5, background);
+        canvas.icon(icon, [x + 16.0, y + 16.0], 32.0, color);
       };
-      let (x, y) = ((WIDTH - TILE) as f32 / 2.0, TILE_TOP as f32);
-      canvas.fill([x, y, TILE as f32, TILE as f32], 20.0, background);
-      canvas.icon(icon, [x + 16.0, y + 16.0], 32.0, color);
+      match self.state.get() {
+        State::Working if self.elapsed() > WAIT => {
+          sign(Icon::Busy((GetTickCount64() * 2 / 5 % 360) as f32), c.tint, c.strong);
+        }
+        State::Failed | State::NotRemoved => sign(Icon::Warning, c.error_tint, c.error),
+        State::Removed => canvas.logo([x, y], size, &self.pose(), c.tint, c.ink),
+        _ => canvas.logo([x, y], size, &self.pose(), c.accent, c.on),
+      }
       drop(canvas);
 
       let old_font = SelectObject(dc, self.fonts.borrow()[4]);
       SetBkMode(dc, TRANSPARENT as i32);
       SetTextColor(dc, bgr(c.mute));
-      let mut bar = RECT { left: self.px(20), top: self.px(8), right: self.px(WIDTH / 2), bottom: self.px(8 + CORNER[1]) };
+      let (at, side) = (self.px(8) + (self.px(CORNER[1]) - self.px(16)) / 2, self.px(16));
+      let logo = LoadImageW(GetModuleHandleW(null()), std::ptr::without_provenance(1), IMAGE_ICON, side, side, LR_SHARED);
+      DrawIconEx(dc, self.px(20), at, logo, side, side, 0, null_mut(), DI_NORMAL);
+      let mut bar = RECT { left: self.px(44), top: self.px(8), right: self.px(WIDTH / 2), bottom: self.px(8 + CORNER[1]) };
       DrawTextW(dc, wide(NAME).as_ptr(), -1, &mut bar, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
       SelectObject(dc, old_font);
       if self.square {
@@ -369,7 +422,7 @@ impl Window {
       }
       if item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS {
         let [x, y, w, h] = area;
-        canvas.outline([x + 3.0, y + 3.0, w - 6.0, h - 6.0], 7.0, 2.0, if primary { c.on } else { c.accent });
+        canvas.outline([x + 3.0, y + 3.0, w - 6.0, h - 6.0], 7.0, 2.0, if primary { c.on } else { c.strong });
       }
       drop(canvas);
       let old = SelectObject(item.hDC, self.fonts.borrow()[3]);
@@ -421,6 +474,9 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wide: WPARAM, l
       WM_TIMER => {
         let (left, top) = (w.px((WIDTH - TILE) / 2), w.px(TILE_TOP));
         InvalidateRect(window, &RECT { left, top, right: left + w.px(TILE), bottom: top + w.px(TILE) }, 0);
+        if w.state.get() != State::Working && (!w.moves || w.elapsed() > RISE + CHANGE) {
+          KillTimer(window, MOVE);
+        }
       }
       WM_PAINT => w.paint(window),
       WM_DRAWITEM => w.paint_button(&*(long as *const DRAWITEMSTRUCT)),

@@ -1,5 +1,6 @@
 import { type Choice, type Format, isLossy, type Level, TARGETS } from '../shared/formats.ts'
 import { compareText, type Strings, sizeText } from '../shared/i18n.ts'
+import { logo } from '../shared/logo.ts'
 import { type Reply, send } from '../shared/messages.ts'
 import { type Settings, saveSettings } from '../shared/settings.ts'
 import { h, icon } from '../shared/dom.ts'
@@ -139,7 +140,7 @@ export function createPanel({ source, settings, t, view, act }: PanelContext): H
   const panel = h(
     'section',
     { class: 'panel', 'aria-label': t.panel },
-    h('div', { class: 'head' }, h('span', {}, `${t.original} `, h('strong', {}, original)), meta),
+    h('div', { class: 'head' }, logo(), h('span', {}, `${t.original} `, h('strong', {}, original)), meta),
     formats,
     levels,
     lossy,

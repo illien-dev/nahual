@@ -21,14 +21,14 @@ const ICONS = {
   more: [1.9, 'm5 7.7 5 4.8 5-4.8'],
 } as const
 
-const SVG = 'http://www.w3.org/2000/svg'
+export function svg(tag: string, attributes: Record<string, string | number | boolean>, ...children: Node[]): SVGElement {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value))
+  el.append(...children)
+  return el
+}
 
 export function icon(name: keyof typeof ICONS): SVGElement {
   const [width, d] = ICONS[name]
-  const svg = document.createElementNS(SVG, 'svg')
-  const attributes = { class: `icon-${name}`, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true }
-  for (const [key, value] of Object.entries(attributes)) svg.setAttribute(key, String(value))
-  svg.append(document.createElementNS(SVG, 'path'))
-  svg.firstElementChild!.setAttribute('d', d)
-  return svg
+  return svg('svg', { class: `icon-${name}`, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true }, svg('path', { d }))
 }

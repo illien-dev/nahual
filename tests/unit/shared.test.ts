@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileName } from '../../extension/src/shared/filename.ts'
 import { type Choice, type Format, resolve } from '../../extension/src/shared/formats.ts'
-import { compareText, dictionaries, sizeText, strings } from '../../extension/src/shared/i18n.ts'
+import { compareText, dictionaries, sizeText, spoken } from '../../extension/src/shared/i18n.ts'
+import { pages } from '../../extension/src/shared/pages.ts'
 import { sniff } from '../../extension/src/shared/sniff.ts'
 
 const bytes = (...parts: (string | number[])[]) =>
@@ -80,17 +81,17 @@ test('file names come from the address and are valid on Windows', () => {
 })
 
 test('the language follows the browser unless one is chosen', () => {
-  assert.equal(strings('auto', 'es-MX'), dictionaries.es)
-  assert.equal(strings('auto', 'fr'), dictionaries.en)
-  assert.equal(strings('auto', ''), dictionaries.en)
-  assert.equal(strings('auto', 'est'), dictionaries.en)
-  assert.equal(strings('en', 'es'), dictionaries.en)
-  assert.equal(strings('es', 'en-US'), dictionaries.es)
+  assert.equal(spoken('auto', 'es-MX'), 'es')
+  assert.equal(spoken('auto', 'fr'), 'en')
+  assert.equal(spoken('auto', ''), 'en')
+  assert.equal(spoken('auto', 'est'), 'en')
+  assert.equal(spoken('en', 'es'), 'en')
+  assert.equal(spoken('es', 'en-US'), 'es')
 })
 
 test('both languages have every text', () => {
-  assert.deepEqual(Object.keys(dictionaries.es).sort(), Object.keys(dictionaries.en).sort())
-  for (const d of Object.values(dictionaries)) for (const [k, v] of Object.entries(d)) assert.ok(v, k)
+  assert.deepEqual(Object.keys(pages.es).sort(), Object.keys(pages.en).sort())
+  for (const d of Object.values(pages)) for (const [k, v] of Object.entries(d)) assert.ok(v, k)
 })
 
 test('sizes and comparisons read naturally', () => {

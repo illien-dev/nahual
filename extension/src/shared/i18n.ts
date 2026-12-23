@@ -1,5 +1,5 @@
+/** The texts of the button and its panel. Every page loads them, so the ones of the settings are apart, in pages.ts. */
 const en = {
-  // Button and panel
   copyAs: 'Copy as',
   saveAs: 'Download as',
   copying: 'Copying as',
@@ -35,51 +35,6 @@ const en = {
   retry: 'Try again',
   blocked: 'Blocked',
   open: 'Open',
-  // Settings
-  settings: 'Extension settings',
-  active: 'On for this site',
-  noSite: 'Not available on this page',
-  onCopy: 'When copying',
-  onSave: 'When downloading',
-  copyFormat: 'Format when copying',
-  copyQuality: 'Quality when copying',
-  saveFormat: 'Format when downloading',
-  saveQuality: 'Quality when downloading',
-  needsHelper: 'Other formats need the helper app.',
-  withHelper: 'Need the helper app',
-  onlyWindows: 'Only on Windows for now',
-  windowsOnly: 'Other formats can only be copied on Windows for now.',
-  install: 'Install',
-  sameFormat: 'Original format',
-  notRecompressed: 'Not recompressed',
-  noQuality: 'No quality setting',
-  position: 'Button position',
-  tl: 'Top left',
-  tr: 'Top right',
-  bl: 'Bottom left',
-  br: 'Bottom right',
-  ignore: 'Skip images smaller than',
-  minSize: 'Minimum image size',
-  language: 'Language',
-  automatic: 'Automatic',
-  english: 'English',
-  spanish: 'Spanish',
-  shortcuts: 'Change shortcuts',
-  noShortcut: 'No shortcut',
-  // Install page
-  installTitle: 'Install the helper',
-  pageTitle: 'Copy in any format',
-  pageText: 'Install the helper, a small Windows app that copies the image as a JPG, WebP or any other file you choose.',
-  downloading: 'Downloading',
-  downloaded: 'Downloaded',
-  confirmDownload: 'Your browser is asking whether to keep this file. Choose Keep.',
-  downloadFailed: 'Couldn’t download',
-  openInstaller: 'Open installer',
-  autoUpdate: 'This page updates by itself when it’s done.',
-  privacy: 'Your images never leave your computer.',
-  pageDone: 'All set, the helper is installed',
-  changeLater: 'You can change this any time in settings.',
-  closeTab: 'Close this tab',
 }
 
 export type Strings = typeof en
@@ -120,60 +75,13 @@ const es: Strings = {
   retry: 'Reintentar',
   blocked: 'Bloqueada',
   open: 'Abrir',
-  settings: 'Ajustes de la extensión',
-  active: 'Activa en este sitio',
-  noSite: 'No disponible en esta página',
-  onCopy: 'Al copiar',
-  onSave: 'Al descargar',
-  copyFormat: 'Formato al copiar',
-  copyQuality: 'Calidad al copiar',
-  saveFormat: 'Formato al descargar',
-  saveQuality: 'Calidad al descargar',
-  needsHelper: 'Otros formatos necesitan el asistente.',
-  withHelper: 'Necesitan el asistente',
-  onlyWindows: 'Solo en Windows por ahora',
-  windowsOnly: 'Copiar otros formatos solo funciona en Windows por ahora.',
-  install: 'Instalar',
-  sameFormat: 'Formato original',
-  notRecompressed: 'Sin recomprimir',
-  noQuality: 'Sin ajuste de calidad',
-  position: 'Posición del botón',
-  tl: 'Arriba a la izquierda',
-  tr: 'Arriba a la derecha',
-  bl: 'Abajo a la izquierda',
-  br: 'Abajo a la derecha',
-  ignore: 'Ignorar imágenes de menos de',
-  minSize: 'Tamaño mínimo de imagen',
-  language: 'Idioma',
-  automatic: 'Automático',
-  english: 'inglés',
-  spanish: 'español',
-  shortcuts: 'Cambiar atajos',
-  noShortcut: 'Sin atajo',
-  installTitle: 'Instalar el asistente',
-  pageTitle: 'Copia en cualquier formato',
-  pageText:
-    'Instala el asistente, un programa pequeño para Windows que copia la imagen como archivo JPG, WebP o el formato que elijas.',
-  downloading: 'Descargando',
-  downloaded: 'Descargado',
-  confirmDownload: 'Tu navegador pregunta si quieres conservar este archivo. Elige Conservar.',
-  downloadFailed: 'No se pudo descargar',
-  openInstaller: 'Abrir instalador',
-  autoUpdate: 'Esta página se actualiza sola al terminar.',
-  privacy: 'Tus imágenes no salen de tu equipo.',
-  pageDone: 'Listo, el asistente está instalado',
-  changeLater: 'Puedes cambiarlo cuando quieras en los ajustes.',
-  closeTab: 'Cerrar esta pestaña',
 }
 
 export const dictionaries = { en, es }
 export type Language = 'auto' | keyof typeof dictionaries
 
 /** English unless the browser speaks Spanish or the user chose a language. */
-export function strings(language: Language, browser: string): Strings {
-  if (language !== 'auto') return dictionaries[language]
-  return /^es(-|$)/i.test(browser) ? es : en
-}
+export const spoken = (language: Language, browser: string) => (language !== 'auto' ? language : /^es(-|$)/i.test(browser) ? 'es' : 'en')
 
 const decimal = (n: number, t: Strings) => n.toFixed(1).replace('.', t.decimal)
 

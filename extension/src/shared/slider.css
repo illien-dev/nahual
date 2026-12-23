@@ -24,8 +24,8 @@
   left: calc(var(--at) * (100% - 20px));
   width: 20px;
   height: 20px;
-  border: 6px solid var(--accent);
+  border: 6px solid var(--ink);
   border-radius: 10px;
-  background: var(--on);
+  background: var(--accent);
   box-shadow: 0 0 0 2px var(--bg);
 }

@@ -1,20 +1,23 @@
-// Draws the extension icons and the Windows icon. Run it again only when the drawing changes.
-import { writeFileSync } from 'node:fs'
+// Draws the extension icons and the Windows icon from the logo. Run it again only when the logo changes.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 
-const drawing = (size) => {
-  const stroke = size <= 16 ? 2 : 1.7
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0B6E4F"/><g transform="translate(2 2)" fill="none" stroke="#fff" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2.5"/><path d="M13 4.6A2 2 0 0 0 11.2 3.5H5.5a2 2 0 0 0-2 2v5.7A2 2 0 0 0 4.6 13"/></g></svg>`
-}
+const brand = (path) => readFileSync(new URL(`../brand/${path}`, import.meta.url), 'utf8')
+const [small, big] = [brand('web/favicon.svg'), brand('logo/nahual-symbol-color.svg')]
+/** The opening is two whole pixels wide, or it would look like dirt. */
+const tiny = small.replace('</svg>', '<path fill="#FF9E1B" d="M112 32h32v200h-32z"/></svg>')
 
 const browser = await chromium.launch()
 const page = await browser.newPage()
-const png = async (size) => {
+/** Small sizes have a drawing of their own, with bigger eyes. */
+const png = async (size, margin = 0) => {
   await page.setViewportSize({ width: size, height: size })
-  await page.setContent(`<body style="margin:0">${drawing(size)}`)
-  return page.locator('svg').screenshot({ omitBackground: true })
+  await page.setContent(`<style>body{margin:0}svg{display:block;box-sizing:border-box;width:${size}px;height:${size}px;padding:${margin}px}</style>${size > 48 ? big : size > 16 ? small : tiny}`)
+  return page.screenshot({ omitBackground: true })
 }
-for (const size of [16, 32, 48, 128]) writeFileSync(new URL(`../extension/icons/${size}.png`, import.meta.url), await png(size))
+for (const size of [16, 32, 48]) writeFileSync(new URL(`../extension/icons/${size}.png`, import.meta.url), await png(size))
+// The store wants room around this one.
+writeFileSync(new URL('../extension/icons/128.png', import.meta.url), await png(128, 16))
 
 const sizes = [16, 24, 32, 48, 64, 256]
 const images = []

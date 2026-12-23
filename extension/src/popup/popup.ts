@@ -1,7 +1,9 @@
 import { h } from '../shared/dom.ts'
 import { type Choice, COPY_FORMATS, isLossy, type Level, TARGETS } from '../shared/formats.ts'
-import { dictionaries, type Strings, strings } from '../shared/i18n.ts'
+import { logo, wake } from '../shared/logo.ts'
+import { spoken } from '../shared/i18n.ts'
 import { send } from '../shared/messages.ts'
+import { type PageStrings, pages } from '../shared/pages.ts'
 import { select } from '../shared/select.ts'
 import { type Corner, loadSettings, type Settings, saveSettings } from '../shared/settings.ts'
 import { slider } from '../shared/slider.ts'
@@ -16,18 +18,21 @@ const [[tab], shortcuts, { os }] = await Promise.all([
 ])
 const host = /^https?:/.test(tab?.url ?? '') ? new URL(tab!.url!).hostname : ''
 
+/** It is the same one each time, so it can change from what it was. */
+const mark = logo()
 let settings: Settings
-let t: Strings
+let t: PageStrings
 
 /** Draws everything again and leaves the focus on the same control. */
 async function draw() {
   settings = await loadSettings()
   // It already shows its new value, and the next key would be lost if it were replaced.
   if (document.activeElement?.role === 'slider') return
-  t = strings(settings.lang, chrome.i18n.getUILanguage())
-  document.documentElement.lang = t === dictionaries.es ? 'es' : 'en'
+  const lang = (document.documentElement.lang = spoken(settings.lang, chrome.i18n.getUILanguage()))
+  t = pages[lang]
   const focused = document.activeElement?.id
   main.replaceChildren(site(), format('copy'), format('save'), position(), minimum(), language(), keys())
+  wake(mark, active())
   if (focused) document.getElementById(focused)?.focus()
 }
 
@@ -38,12 +43,15 @@ const show = (url: string) => {
   close()
 }
 
+const active = () => !!host && !settings.off.includes(host)
+
 function site() {
-  const on = !!host && !settings.off.includes(host)
+  const on = active()
   const toggle = () => saveSettings({ off: on ? [...settings.off, host] : settings.off.filter((h) => h !== host) })
   return h(
     'div',
     { class: 'row site' },
+    mark,
     h('div', {}, h('strong', {}, t.active), text(host || t.noSite, 'mute')),
     h('button', { type: 'button', id: 'site', role: 'switch', 'aria-checked': String(on), 'aria-label': t.active, disabled: !host, click: toggle }),
   )
@@ -118,7 +126,7 @@ function minimum() {
 }
 
 function language() {
-  const automatic = `${t.automatic} (${strings('auto', chrome.i18n.getUILanguage()) === dictionaries.es ? t.spanish : t.english})`
+  const automatic = `${t.automatic} (${spoken('auto', chrome.i18n.getUILanguage()) === 'es' ? t.spanish : t.english})`
   const languages = [{ value: 'auto', label: automatic }, { value: 'en', label: 'English' }, { value: 'es', label: 'Español' }] as const
   return h('div', { class: 'row language' }, text(t.language), select<Settings['lang']>({ id: 'language', 'aria-label': t.language }, [...languages], settings.lang, (lang) => saveSettings({ lang })))
 }

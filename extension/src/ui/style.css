@@ -7,38 +7,10 @@
   height: 0 !important;
   overflow: visible !important;
   z-index: 2147483647 !important;
-  --bg: #fff;
-  --ink: #16191d;
-  --mute: #59626a;
-  --soft: #edf0f2;
-  --line: #dde2e5;
-  --edge: #cdd4d8;
-  --accent: #0b6e4f;
-  --accent-hover: #085a40;
-  --on: #fff;
-  --hover: #eef1f2;
-  --segment: #fff;
-  --ring: rgba(16, 24, 32, 0.06);
-  --error: #b3261e;
+  --ring: light-dark(rgb(23 19 31 / 0.08), rgb(255 255 255 / 0.1));
 }
 :host(:not(:popover-open)) {
   display: none !important;
-}
-@media (prefers-color-scheme: dark) {
-  :host {
-    --bg: #1f2529;
-    --ink: #f1f4f5;
-    --mute: #aeb8be;
-    --soft: #2d353a;
-    --line: #3d474d;
-    --edge: #4b565d;
-    --accent: #4cc596;
-    --accent-hover: #6bd3aa;
-    --on: #06281c;
-    --hover: #343d43;
-    --segment: #4a555c;
-    --ring: rgba(255, 255, 255, 0.1);
-  }
 }
 * {
   box-sizing: border-box;
@@ -62,7 +34,7 @@ button {
   cursor: pointer;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--strong);
   outline-offset: 2px;
 }
 .bar,
@@ -101,7 +73,7 @@ button {
   height: 44px;
   border-radius: 12px;
   background: var(--bg);
-  box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgba(16, 24, 32, 0.22);
+  box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgb(23 19 31 / 0.22);
   white-space: nowrap;
 }
 .pill button {
@@ -134,7 +106,7 @@ button {
   left: 0;
   padding: 0 10px;
   border-radius: 8px;
-  background: rgba(16, 24, 32, 0.9);
+  background: rgb(23 19 31 / 0.9);
   color: #fff;
   font-weight: 500;
   line-height: 28px;
@@ -191,11 +163,11 @@ button {
   color: #fff;
 }
 .pill.error button {
-  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  border-left: 1px solid rgb(255 255 255 / 0.35);
   font-size: 14px;
 }
 .pill.error button:hover {
-  background: rgba(0, 0, 0, 0.18);
+  background: rgb(0 0 0 / 0.18);
 }
 .icon-busy {
   animation: turn 0.8s linear infinite;
@@ -204,7 +176,7 @@ button {
   padding: 0 10px;
   font-weight: 500;
   border-radius: 8px;
-  background: rgba(16, 24, 32, 0.8);
+  background: rgb(23 19 31 / 0.8);
   color: #fff;
   font-size: 13px;
   line-height: 30px;
@@ -222,7 +194,7 @@ button {
   scrollbar-color: var(--edge) transparent;
   border-radius: 16px;
   background: var(--bg);
-  box-shadow: 0 0 0 1px var(--ring), 0 20px 56px rgba(16, 24, 32, 0.28);
+  box-shadow: 0 0 0 1px var(--ring), 0 20px 56px rgb(23 19 31 / 0.28);
 }
 .panel > * {
   flex: none;
@@ -242,6 +214,16 @@ button {
 .size,
 .note {
   font-size: 13px;
+}
+.head {
+  align-items: center;
+}
+.head .logo {
+  width: 28px;
+  height: 28px;
+}
+.head > :last-child {
+  margin-left: auto;
 }
 strong {
   font-weight: 700;
@@ -295,7 +277,7 @@ strong {
 .levels [aria-pressed="true"] {
   background: var(--segment);
   color: var(--ink);
-  box-shadow: 0 1px 3px rgba(16, 24, 32, 0.18);
+  box-shadow: 0 1px 3px rgb(23 19 31 / 0.18);
 }
 .quality {
   margin-bottom: 6px;

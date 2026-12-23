@@ -1,12 +1,15 @@
 /** The button over the image. Loaded into a page the first time the pointer rests on one. */
 import { type Found, HOST_TAG } from '../content/find.ts'
 import type { Choice, Format } from '../shared/formats.ts'
-import { type Strings, strings } from '../shared/i18n.ts'
+import { dictionaries, spoken, type Strings } from '../shared/i18n.ts'
 import { type Failure, type Reply, send } from '../shared/messages.ts'
 import { h, icon } from '../shared/dom.ts'
 import { createPanel } from './panel.ts'
 import { type Box, place, placePanel, type Spot } from './place.ts'
 import { address, inspect, readFromPage, type Source } from './source.ts'
+import logo from '../shared/logo.css'
+import { wake } from '../shared/logo.ts'
+import palette from '../shared/palette.css'
 import slider from '../shared/slider.css'
 import css from './style.css'
 import { copySvg } from './svg.ts'
@@ -35,7 +38,7 @@ const host = document.createElement(HOST_TAG)
 host.popover = 'manual'
 const root = host.attachShadow({ mode: 'closed' })
 const sheet = new CSSStyleSheet()
-sheet.replaceSync(css + slider)
+sheet.replaceSync(palette + css + slider + logo)
 root.adoptedStyleSheets = [sheet]
 
 let t: Strings
@@ -83,7 +86,7 @@ function open(found: Found) {
   source = undefined
   early = false
   state = 'idle'
-  t = strings(shared.settings.lang, chrome.i18n.getUILanguage())
+  t = dictionaries[spoken(shared.settings.lang, chrome.i18n.getUILanguage())]
   watching?.abort()
   watching = new AbortController()
   const { signal } = watching
@@ -180,6 +183,7 @@ function togglePanel() {
   panel.style.left = `${left}px`
   panel.style[y] = `${dy}px`
   panel.style.maxHeight = `${max}px`
+  wake(panel.querySelector('.logo')!)
 }
 
 /** An action ends what the panel was measuring by itself, or uses it. */

@@ -29,7 +29,7 @@ await build({ ...options, format: 'iife', outdir: OUT, entryPoints: entries((nam
 await build({ ...options, format: 'esm', outdir: OUT, entryPoints: entries((name) => MODULES.includes(name)) })
 for (const page of ['engine/engine.html', 'popup/popup.html', 'install/install.html', 'clip/clip.html'])
   if (existsSync(src(page))) cpSync(src(page), `${OUT}/${page.split('/')[1]}`)
-writeFileSync(`${OUT}/page.css`, await css(src('shared/page.css'), src('shared/slider.css')))
+writeFileSync(`${OUT}/page.css`, await css(...['palette', 'page', 'slider', 'logo'].map((name) => src(`shared/${name}.css`))))
 
 run('cargo', 'build', '--quiet', '--release', '--package', 'nahual-codec', '--target', 'wasm32-unknown-unknown')
 const features = ['simd', 'bulk-memory', 'sign-ext', 'nontrapping-float-to-int', 'mutable-globals'].map((f) => `--enable-${f}`)

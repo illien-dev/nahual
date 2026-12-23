@@ -1,3 +1,5 @@
+<img src="brand/motion/nahual-animated.svg" alt="" width="96" height="96">
+
 # Nahual
 
 A browser extension that puts two buttons on any image you point at: copy and download. You choose the format and the quality, and it always tells you the original format.
@@ -34,6 +36,7 @@ To copy in any format, open the settings from the icon of the extension and pres
 | `crates/codec/` | Encodes PNG, GIF, TIFF, BMP and ICO | Rust, compiled to WebAssembly |
 | `crates/helper/` | The helper and its installer, in one program | Rust and the Windows API |
 | `crates/xtask/` | Builds, checks, measures and packages | Rust |
+| `brand/` | Logo, colors and pictures for the stores | SVG and HTML |
 
 Every page loads 2.6 KB. The rest arrives when you point at an image, and the converter leaves the memory after 30 seconds without use. The helper runs only while it copies. All the measurements are in [docs/performance.md](docs/performance.md).
 

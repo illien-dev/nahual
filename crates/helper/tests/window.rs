@@ -240,11 +240,28 @@ fn nothing_of_the_window_is_the_one_of_windows() {
 #[test]
 fn it_is_dark_when_windows_is() {
   let Some(_desktop) = unseen_desktop() else { return };
-  for (light, color) in [(1, 0xffffff), (0, 0x1f2529)] {
+  for (light, color) in [(1, 0xffffff), (0, 0x221d2c)] {
     let app = Installed::new();
     app.set_number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", light);
     let window = Installer::open(&app, &[]);
-    let found = try_wait(|| window.color(60, 14) == color);
-    assert!(found, "{:x}", window.color(60, 14));
+    let found = try_wait(|| window.color(150, 14) == color);
+    assert!(found, "{:x}", window.color(150, 14));
   }
+}
+
+#[test]
+fn the_logo_takes_its_shape_and_loses_it_when_removed() {
+  let Some(_desktop) = unseen_desktop() else { return };
+  let app = Installed::new();
+  app.set_number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
+  app.silent(&["--silent"]);
+  let window = Installer::open(&app, &[]);
+  // Inside the ear, and in the middle of the left half.
+  let points = || (window.color(229, 68), window.color(196, 98));
+  assert!(try_wait(|| points() == (0x17131f, 0x17131f)), "{:x?}", points());
+  assert!(try_wait(|| window.color(182, 84) == 0xff9e1b), "{:x}", window.color(182, 84));
+  window.press(VK_TAB);
+  window.press(VK_RETURN);
+  window.expect("El asistente se ha quitado", "The helper was removed");
+  assert!(try_wait(|| points() == (0xffecd1, 0x17131f)), "{:x?}", points());
 }
