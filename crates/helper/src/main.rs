@@ -16,6 +16,8 @@ mod host;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
+mod registry;
+#[cfg(windows)]
 mod strings;
 #[cfg(windows)]
 mod window;

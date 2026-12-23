@@ -33,6 +33,10 @@ pub enum Icon {
   Copy,
   Check,
   Warning,
+  /// Turned by some degrees.
+  Busy(f32),
+  Minimize,
+  Close,
 }
 
 impl Canvas {
@@ -86,6 +90,17 @@ impl Canvas {
         self.stroke(&back, 1.6 * size / 20.0, color);
       }
       Icon::Check => self.stroke(&line(&[[4.5, 10.5], [8.1, 14.1], [15.5, 6.1]]), 2.0 * size / 20.0, color),
+      Icon::Busy(angle) => {
+        let arc = Path::new();
+        arc.arc([at(3.0, x), at(3.0, y), 14.0 * unit, 14.0 * unit], angle, 100.0);
+        self.stroke(&arc, 2.0 * size / 20.0, color);
+      }
+      Icon::Minimize => self.stroke(&line(&[[4.0, 10.0], [16.0, 10.0]]), 1.6 * size / 20.0, color),
+      Icon::Close => {
+        for path in [line(&[[5.0, 5.0], [15.0, 15.0]]), line(&[[15.0, 5.0], [5.0, 15.0]])] {
+          self.stroke(&path, 1.6 * size / 20.0, color);
+        }
+      }
       Icon::Warning => {
         let circle = Path::new();
         circle.arc([at(3.0, x), at(3.0, y), 14.0 * unit, 14.0 * unit], 0.0, 360.0);

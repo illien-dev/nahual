@@ -1,4 +1,4 @@
-//! Runs the real program away from the person using this computer: its own folders and its own clipboard.
+//! Runs the real program away from the person using this computer: its own folders, clipboard and registry keys.
 #![allow(dead_code)]
 
 use std::io::Write;
@@ -52,6 +52,16 @@ impl Home {
     Home(path)
   }
 
+  /// Where the program keeps its keys instead of the real ones.
+  fn keys(&self) -> String {
+    format!(r"Software\{}", self.0.file_name().unwrap().display())
+  }
+
+  /// The same for any copy of the program.
+  pub fn isolate<'a>(&self, command: &'a mut Command) -> &'a mut Command {
+    command.env("LOCALAPPDATA", &self.0).env("NAHUAL_TEST_KEYS", self.keys())
+  }
+
   pub fn clip(&self) -> PathBuf {
     self.0.join("Nahual").join("clip")
   }
@@ -66,7 +76,7 @@ impl Home {
 
   pub fn command(&self, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nahual-helper"));
-    command.args(args).env("LOCALAPPDATA", &self.0).stdin(Stdio::piped()).stdout(Stdio::piped());
+    self.isolate(&mut command).args(args).stdin(Stdio::piped()).stdout(Stdio::piped());
     command
   }
 
@@ -98,6 +108,7 @@ impl Home {
 
 impl Drop for Home {
   fn drop(&mut self) {
+    let _ = Command::new("reg").args(["delete", &format!(r"HKCU\{}", self.keys()), "/f"]).output();
     let _ = std::fs::remove_dir_all(&self.0);
   }
 }
@@ -164,38 +175,37 @@ fn clipboard<T>(format: u32, read: impl FnOnce(*mut core::ffi::c_void) -> T) -> 
   }
 }
 
-pub const UNINSTALL: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nahual";
-pub const CHROME: &str = r"HKCU\Software\Google\Chrome\NativeMessagingHosts\nahual.helper";
+pub const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Nahual";
+pub const CHROME: &str = r"Software\Google\Chrome\NativeMessagingHosts\nahual.helper";
 
-/// A value as Windows sees it, or nothing when the key is missing.
-pub fn registry(key: &str, value: Option<&str>) -> Option<String> {
-  let mut command = Command::new("reg");
-  command.args(["query", key]).stderr(Stdio::null());
-  match value {
-    Some(name) => command.args(["/v", name]),
-    None => command.arg("/ve"),
-  };
-  let output = command.output().unwrap();
-  let text = String::from_utf8_lossy(&output.stdout).into_owned();
-  let line = text.lines().find(|line| line.contains("REG_"))?;
-  let (_, value) = line.split_once("REG_")?;
-  Some(value.split_once(char::is_whitespace)?.1.trim().to_owned())
-}
-
-/// The program installed in a temporary folder but with the real registry keys. It removes itself.
-pub struct Installed(pub Home, #[allow(dead_code)] MutexGuard<'static, ()>);
+/// The program installed in a temporary folder.
+pub struct Installed(pub Home);
 
 impl Installed {
-  /// Nothing when the person using this computer has it installed: the tests would remove it.
-  pub fn new() -> Option<Self> {
-    // There is only one registry.
-    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
-    let guard = ONE_BY_ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let free = registry(CHROME, None).is_none();
-    if !free {
-      eprintln!("SKIPPED: the helper is installed on this computer");
-    }
-    free.then(|| Self(Home::new(), guard))
+  pub fn new() -> Self {
+    Self(Home::new())
+  }
+
+  /// A value as Windows sees it, or nothing when the key is missing.
+  pub fn registry(&self, key: &str, value: Option<&str>) -> Option<String> {
+    let mut command = Command::new("reg");
+    command.args(["query", &format!(r"HKCU\{}\{key}", self.0.keys())]).stderr(Stdio::null());
+    match value {
+      Some(name) => command.args(["/v", name]),
+      None => command.arg("/ve"),
+    };
+    let output = command.output().unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let line = text.lines().find(|line| line.contains("REG_"))?;
+    let (_, value) = line.split_once("REG_")?;
+    Some(value.split_once(char::is_whitespace)?.1.trim().to_owned())
+  }
+
+  pub fn set_number(&self, key: &str, value: &str, number: u32) {
+    let key = format!(r"HKCU\{}\{key}", self.0.keys());
+    let output =
+      Command::new("reg").args(["add", &key, "/v", value, "/t", "REG_DWORD", "/d", &number.to_string(), "/f"]).output().unwrap();
+    assert!(output.status.success());
   }
 
   pub fn silent(&self, args: &[&str]) {
@@ -205,11 +215,5 @@ impl Installed {
 
   pub fn folder(&self) -> PathBuf {
     self.0.0.join("Programs").join("Nahual")
-  }
-}
-
-impl Drop for Installed {
-  fn drop(&mut self) {
-    let _ = self.0.command(&["--uninstall", "--silent"]).stdin(Stdio::null()).status();
   }
 }

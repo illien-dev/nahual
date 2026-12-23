@@ -1,13 +1,15 @@
-//! The installer: one window with one decision. The texts and buttons are controls of Windows, so the keyboard and
-//! screen readers work as in any other program; only their looks are ours.
+//! The installer: one window with one decision. Everything that can be seen is drawn here, also the title bar. The texts
+//! and buttons are still controls of Windows underneath, so the keyboard and screen readers work as in any other program.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::mem::zeroed;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::UI::Controls::*;
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
@@ -17,7 +19,8 @@ use windows_sys::w;
 
 use crate::draw::{Canvas, GdiPlus, Icon};
 use crate::install;
-use crate::name::VERSION;
+use crate::name::{NAME, VERSION};
+use crate::registry::Key;
 use crate::strings::strings;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -31,46 +34,97 @@ pub enum State {
   NotRemoved,
 }
 
-const WIDTH: i32 = 440;
-const HEIGHT: i32 = 190;
-const MARGIN: i32 = 24;
-const TILE: i32 = 52;
-const TEXT_LEFT: i32 = MARGIN + TILE + 18;
-const BUTTON_TOP: i32 = HEIGHT - MARGIN - BUTTON_HEIGHT;
-const BUTTON_HEIGHT: i32 = 44;
+const WIDTH: i32 = 420;
+const HEIGHT: i32 = 328;
+const MARGIN: i32 = 32;
+const TILE: i32 = 64;
+const TILE_TOP: i32 = 52;
+const BUTTON_TOP: i32 = 230;
+const BUTTON_HEIGHT: i32 = 48;
+/// The two small buttons of the corner.
+const CORNER: [i32; 2] = [36, 32];
 
-const WHITE: u32 = 0xffffff;
-const INK: u32 = 0x16191d;
-const TEXT: u32 = 0x4a525a;
-const MUTE: u32 = 0x59626a;
-const EDGE: u32 = 0xcdd4d8;
-const HOVER: u32 = 0xeef1f2;
-const ACCENT: u32 = 0x0b6e4f;
-const ACCENT_HOVER: u32 = 0x085a40;
-const TINT: u32 = 0xdcebe5;
-const ERROR: u32 = 0xb3261e;
-const ERROR_TINT: u32 = 0xfbe4e1;
+/// The same colors as the extension, as `0xRRGGBB`.
+struct Palette {
+  back: u32,
+  ink: u32,
+  mute: u32,
+  edge: u32,
+  hover: u32,
+  accent: u32,
+  accent_hover: u32,
+  /// On top of the accent.
+  on: u32,
+  tint: u32,
+  error: u32,
+  error_tint: u32,
+}
+
+const LIGHT: Palette = Palette {
+  back: 0xffffff,
+  ink: 0x16191d,
+  mute: 0x59626a,
+  edge: 0xcdd4d8,
+  hover: 0xeef1f2,
+  accent: 0x0b6e4f,
+  accent_hover: 0x085a40,
+  on: 0xffffff,
+  tint: 0xdcebe5,
+  error: 0xb3261e,
+  error_tint: 0xfbe4e1,
+};
+
+const DARK: Palette = Palette {
+  back: 0x1f2529,
+  ink: 0xf1f4f5,
+  mute: 0xaeb8be,
+  edge: 0x4b565d,
+  hover: 0x343d43,
+  accent: 0x4cc596,
+  accent_hover: 0x6bd3aa,
+  on: 0x06281c,
+  tint: 0x1d3d32,
+  error: 0xf2a29b,
+  error_tint: 0x4a2623,
+};
+
+/// The colors the person chose for the programs of Windows.
+fn palette() -> &'static Palette {
+  let theme = Key::open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+  if theme.and_then(|key| key.number("AppsUseLightTheme")) == Some(0) { &DARK } else { &LIGHT }
+}
 
 /// Shows `&` as it is.
 const SS_NOPREFIX: u32 = 0x80;
+const SS_CENTER: u32 = 1;
 
 const PRIMARY: i32 = IDOK;
 const SECONDARY: i32 = 100;
+/// Escape also sends this one.
+const CLOSE: i32 = IDCANCEL;
+const MINIMIZE: i32 = 101;
+/// Turns the sign of what is still going on.
+const TURN: usize = 1;
 /// Sent by the thread that installs when it ends.
 const FINISHED: u32 = WM_APP;
 
 struct Window {
   state: Cell<State>,
   dpi: Cell<u32>,
-  /// Texts of 20, 14 and 12 pixels, and the one of the buttons.
-  fonts: RefCell<[HFONT; 4]>,
+  colors: &'static Palette,
+  background: HBRUSH,
+  /// Windows 10 leaves the window without corners or edge, so it draws its own edge.
+  square: bool,
+  /// The title, the text, the note, the buttons and the name of the program.
+  fonts: RefCell<[HFONT; 5]>,
   hover: Cell<HWND>,
   title: HWND,
   text: HWND,
   note: HWND,
-  progress: HWND,
   primary: HWND,
   secondary: HWND,
+  minimize: HWND,
+  close: HWND,
 }
 
 thread_local! {
@@ -85,6 +139,8 @@ pub fn run(state: State) {
   let _drawing = GdiPlus::start();
   unsafe {
     let instance = GetModuleHandleW(null());
+    let colors = palette();
+    let background = CreateSolidBrush(bgr(colors.back));
     let class = WNDCLASSW {
       style: 0,
       lpfnWndProc: Some(on_message),
@@ -93,21 +149,20 @@ pub fn run(state: State) {
       hInstance: instance,
       hIcon: LoadIconW(instance, std::ptr::without_provenance(1)),
       hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-      hbrBackground: GetStockObject(WHITE_BRUSH),
+      hbrBackground: background,
       lpszMenuName: null(),
       lpszClassName: w!("NahualInstaller"),
     };
     RegisterClassW(&class);
-    let controls = INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_PROGRESS_CLASS };
-    InitCommonControlsEx(&controls);
-    let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    // It says it has a title bar to keep the shadow, the taskbar and the keys of any window, and then takes its place.
+    let style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     let window = CreateWindowExW(
       WS_EX_CONTROLPARENT,
       class.lpszClassName,
       wide(strings().product).as_ptr(),
       style,
-      CW_USEDEFAULT,
-      CW_USEDEFAULT,
+      0,
+      0,
       WIDTH,
       HEIGHT,
       null_mut(),
@@ -119,25 +174,32 @@ pub fn run(state: State) {
       let id = std::ptr::without_provenance_mut(id as usize);
       CreateWindowExW(0, class, null(), WS_CHILD | style, 0, 0, 0, 0, window, id, instance, null())
     };
-    let button = |id| {
-      let button = child(WC_BUTTONW, WS_TABSTOP | BS_OWNERDRAW as u32, id);
+    let button = |id, style| {
+      let button = child(WC_BUTTONW, style | BS_OWNERDRAW as u32, id);
       SetWindowSubclass(button, Some(on_button_message), 0, 0);
       button
     };
     let parts = Window {
       state: Cell::new(state),
       dpi: Cell::new(GetDpiForWindow(window)),
-      fonts: RefCell::new([null_mut(); 4]),
+      colors,
+      background,
+      square: !round(window, colors),
+      fonts: RefCell::new([null_mut(); 5]),
       hover: Cell::new(null_mut()),
-      title: child(WC_STATICW, SS_NOPREFIX, 0),
-      text: child(WC_STATICW, SS_NOPREFIX, 0),
-      progress: child(PROGRESS_CLASSW, PBS_MARQUEE, 0),
-      note: child(WC_STATICW, SS_NOPREFIX, 0),
-      secondary: button(SECONDARY),
-      primary: button(PRIMARY),
+      title: child(WC_STATICW, SS_NOPREFIX | SS_CENTER, 0),
+      text: child(WC_STATICW, SS_NOPREFIX | SS_CENTER, 0),
+      note: child(WC_STATICW, SS_NOPREFIX | SS_CENTER, 0),
+      secondary: button(SECONDARY, WS_TABSTOP),
+      primary: button(PRIMARY, WS_TABSTOP),
+      minimize: button(MINIMIZE, WS_VISIBLE),
+      close: button(CLOSE, WS_VISIBLE),
     };
     if window.is_null() {
       return;
+    }
+    for (button, name) in [(parts.minimize, strings().minimize), (parts.close, strings().close)] {
+      SetWindowTextW(button, wide(name).as_ptr());
     }
     WINDOW.with(|cell| _ = cell.set(parts));
     with(|w| w.scale(window));
@@ -170,18 +232,15 @@ impl Window {
       let font = |size: i32, weight: u32| {
         CreateFontIndirectW(&LOGFONTW { lfHeight: -self.px(size), lfWeight: weight as i32, ..metrics.lfMessageFont })
       };
-      let new = [font(20, FW_SEMIBOLD), font(14, FW_NORMAL), font(12, FW_NORMAL), font(14, FW_SEMIBOLD)];
+      let new = [font(22, FW_SEMIBOLD), font(14, FW_NORMAL), font(12, FW_NORMAL), font(14, FW_SEMIBOLD), font(12, FW_SEMIBOLD)];
       for (control, font) in [(self.title, 0), (self.text, 1), (self.note, 2), (self.primary, 3), (self.secondary, 3)] {
         SendMessageW(control, WM_SETFONT, new[font] as usize, 1);
       }
       for old in self.fonts.replace(new) {
         DeleteObject(old);
       }
-      let mut area = RECT { left: 0, top: 0, right: self.px(WIDTH), bottom: self.px(HEIGHT) };
-      let style = GetWindowLongW(window, GWL_STYLE) as u32;
-      AdjustWindowRectExForDpi(&mut area, style, 0, WS_EX_CONTROLPARENT, self.dpi.get());
-      let (width, height) = (area.right - area.left, area.bottom - area.top);
-      SetWindowPos(window, null_mut(), 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+      let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+      SetWindowPos(window, null_mut(), 0, 0, self.px(WIDTH), self.px(HEIGHT), flags);
     }
   }
 
@@ -208,10 +267,11 @@ impl Window {
     }
     let working = state == State::Working;
     unsafe {
-      ShowWindow(self.progress, if working { SW_SHOW } else { SW_HIDE });
-      SendMessageW(self.progress, PBM_SETMARQUEE, usize::from(working), 20);
       self.arrange();
-      if !working {
+      if working {
+        SetTimer(window, TURN, 15, None);
+      } else {
+        KillTimer(window, TURN);
         SetFocus(self.primary);
       }
       InvalidateRect(window, null(), 1);
@@ -222,77 +282,99 @@ impl Window {
     let place = |control, x, y, w, h| unsafe {
       SetWindowPos(control, null_mut(), self.px(x), self.px(y), self.px(w), self.px(h), SWP_NOZORDER | SWP_NOACTIVATE);
     };
-    let text_width = WIDTH - TEXT_LEFT - MARGIN;
-    place(self.title, TEXT_LEFT, 18, text_width, 28);
-    place(self.text, TEXT_LEFT, 52, text_width, 42);
-    place(self.progress, TEXT_LEFT, 62, text_width, 6);
-    let mut right = WIDTH - MARGIN;
-    for button in [self.primary, self.secondary] {
-      let width = self.text_width(button) + 44;
-      place(button, right - width, BUTTON_TOP, width, BUTTON_HEIGHT);
-      right -= width + 10;
-    }
-    let right = if self.state.get() == State::Ready { right } else { MARGIN };
-    place(self.note, MARGIN, BUTTON_TOP + 5, (right - MARGIN - 10).max(0), 36);
+    let width = WIDTH - 2 * MARGIN;
+    place(self.title, MARGIN, 132, width, 32);
+    place(self.text, MARGIN, 168, width, 42);
+    place(self.note, MARGIN, BUTTON_TOP + BUTTON_HEIGHT + 12, width, 18);
+    let both = self.state.get() == State::Installed;
+    let half = (width - 10) / 2;
+    place(self.secondary, MARGIN, BUTTON_TOP, half, BUTTON_HEIGHT);
+    let (left, width) = if both { (MARGIN + half + 10, half) } else { (MARGIN, width) };
+    place(self.primary, left, BUTTON_TOP, width, BUTTON_HEIGHT);
+    let [width, height] = CORNER;
+    place(self.close, WIDTH - 8 - width, 8, width, height);
+    place(self.minimize, WIDTH - 10 - 2 * width, 8, width, height);
   }
 
-  fn text_width(&self, button: HWND) -> i32 {
-    unsafe {
-      let dc = GetDC(button);
-      let old = SelectObject(dc, self.fonts.borrow()[3]);
-      let (text, length) = text_of(button);
-      let mut size = SIZE { cx: 0, cy: 0 };
-      GetTextExtentPoint32W(dc, text.as_ptr(), length, &mut size);
-      SelectObject(dc, old);
-      ReleaseDC(button, dc);
-      (size.cx as u32 * 96).div_ceil(self.dpi.get()) as i32
-    }
-  }
-
+  /// Draws out of sight first, so what moves does not blink.
   fn paint(&self, window: HWND) {
+    let c = self.colors;
     unsafe {
       let mut paint = zeroed();
-      let canvas = Canvas::new(BeginPaint(window, &mut paint), self.dpi.get());
+      let screen = BeginPaint(window, &mut paint);
+      let mut all = zeroed();
+      GetClientRect(window, &mut all);
+      let dc = CreateCompatibleDC(screen);
+      let picture = CreateCompatibleBitmap(screen, all.right, all.bottom);
+      let old_picture = SelectObject(dc, picture);
+      FillRect(dc, &all, self.background);
+
+      let canvas = Canvas::new(dc, self.dpi.get());
       let (background, color, icon) = match self.state.get() {
-        State::Done => (ACCENT, WHITE, Icon::Check),
-        State::Failed | State::NotRemoved => (ERROR_TINT, ERROR, Icon::Warning),
-        _ => (TINT, ACCENT, Icon::Copy),
+        State::Ready | State::Installed => (c.accent, c.on, Icon::Copy),
+        State::Working => (c.tint, c.accent, Icon::Busy((GetTickCount64() * 2 / 5 % 360) as f32)),
+        State::Done => (c.accent, c.on, Icon::Check),
+        State::Removed => (c.tint, c.accent, Icon::Check),
+        State::Failed | State::NotRemoved => (c.error_tint, c.error, Icon::Warning),
       };
-      let (x, y) = (MARGIN as f32, 20.0);
-      canvas.fill([x, y, TILE as f32, TILE as f32], 14.0, background);
-      canvas.icon(icon, [x + 13.0, y + 13.0], 26.0, color);
+      let (x, y) = ((WIDTH - TILE) as f32 / 2.0, TILE_TOP as f32);
+      canvas.fill([x, y, TILE as f32, TILE as f32], 20.0, background);
+      canvas.icon(icon, [x + 16.0, y + 16.0], 32.0, color);
       drop(canvas);
+
+      let old_font = SelectObject(dc, self.fonts.borrow()[4]);
+      SetBkMode(dc, TRANSPARENT as i32);
+      SetTextColor(dc, bgr(c.mute));
+      let mut bar = RECT { left: self.px(20), top: self.px(8), right: self.px(WIDTH / 2), bottom: self.px(8 + CORNER[1]) };
+      DrawTextW(dc, wide(NAME).as_ptr(), -1, &mut bar, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      SelectObject(dc, old_font);
+      if self.square {
+        let edge = CreateSolidBrush(bgr(c.edge));
+        FrameRect(dc, &all, edge);
+        DeleteObject(edge);
+      }
+
+      BitBlt(screen, 0, 0, all.right, all.bottom, dc, 0, 0, SRCCOPY);
+      SelectObject(dc, old_picture);
+      DeleteObject(picture);
+      DeleteDC(dc);
       EndPaint(window, &paint);
     }
   }
 
   fn paint_button(&self, item: &DRAWITEMSTRUCT) {
+    let c = self.colors;
     let dpi = self.dpi.get();
     let primary = item.hwndItem == self.primary;
     let hover = self.hover.get() == item.hwndItem || item.itemState & ODS_SELECTED != 0;
     let to_units = |v: i32| v as f32 * 96.0 / dpi as f32;
     let area = [0.0, 0.0, to_units(item.rcItem.right), to_units(item.rcItem.bottom)];
     unsafe {
-      FillRect(item.hDC, &item.rcItem, GetStockObject(WHITE_BRUSH));
+      FillRect(item.hDC, &item.rcItem, self.background);
       let canvas = Canvas::new(item.hDC, dpi);
       let color = match (primary, hover) {
-        (true, false) => ACCENT,
-        (true, true) => ACCENT_HOVER,
-        (false, false) => WHITE,
-        (false, true) => HOVER,
+        (true, false) => c.accent,
+        (true, true) => c.accent_hover,
+        (false, false) => c.back,
+        (false, true) => c.hover,
       };
-      canvas.fill(area, 8.0, color);
+      if item.hwndItem == self.close || item.hwndItem == self.minimize {
+        canvas.fill(area, 8.0, color);
+        let icon = if item.hwndItem == self.close { Icon::Close } else { Icon::Minimize };
+        return canvas.icon(icon, [(area[2] - 16.0) / 2.0, (area[3] - 16.0) / 2.0], 16.0, if hover { c.ink } else { c.mute });
+      }
+      canvas.fill(area, 10.0, color);
       if !primary {
-        canvas.outline(area, 8.0, 1.0, EDGE);
+        canvas.outline(area, 10.0, 1.0, c.edge);
       }
       if item.itemState & (ODS_FOCUS | ODS_NOFOCUSRECT) == ODS_FOCUS {
         let [x, y, w, h] = area;
-        canvas.outline([x + 3.0, y + 3.0, w - 6.0, h - 6.0], 5.0, 2.0, if primary { WHITE } else { ACCENT });
+        canvas.outline([x + 3.0, y + 3.0, w - 6.0, h - 6.0], 7.0, 2.0, if primary { c.on } else { c.accent });
       }
       drop(canvas);
       let old = SelectObject(item.hDC, self.fonts.borrow()[3]);
       SetBkMode(item.hDC, TRANSPARENT as i32);
-      SetTextColor(item.hDC, bgr(if primary { WHITE } else { INK }));
+      SetTextColor(item.hDC, bgr(if primary { c.on } else { c.ink }));
       let (text, length) = text_of(item.hwndItem);
       let mut area = item.rcItem;
       DrawTextW(item.hDC, text.as_ptr(), length, &mut area, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
@@ -302,6 +384,11 @@ impl Window {
 
   fn click(&self, window: HWND, button: i32) {
     match (self.state.get(), button) {
+      (_, MINIMIZE) => unsafe {
+        // The keyboard finds the main button when the window comes back.
+        SetFocus(self.primary);
+        ShowWindow(window, SW_MINIMIZE);
+      },
       (State::Working, _) => {}
       (State::Ready | State::Failed, PRIMARY) => {
         self.show(window, State::Working);
@@ -320,22 +407,28 @@ impl Window {
 }
 
 unsafe extern "system" fn on_message(window: HWND, message: u32, wide: WPARAM, long: LPARAM) -> LRESULT {
+  match message {
+    // The whole window is ours, also where Windows would draw its title bar.
+    WM_NCCALCSIZE | WM_NCPAINT => return 0,
+    WM_NCACTIVATE => return unsafe { DefWindowProcW(window, message, wide, -1) },
+    _ => {}
+  }
   let handled = with(|w| unsafe {
     match message {
+      // It can be moved from anywhere without buttons.
+      WM_NCHITTEST => return Some(HTCAPTION as LRESULT),
+      WM_ERASEBKGND => return Some(1),
+      WM_TIMER => {
+        let (left, top) = (w.px((WIDTH - TILE) / 2), w.px(TILE_TOP));
+        InvalidateRect(window, &RECT { left, top, right: left + w.px(TILE), bottom: top + w.px(TILE) }, 0);
+      }
       WM_PAINT => w.paint(window),
       WM_DRAWITEM => w.paint_button(&*(long as *const DRAWITEMSTRUCT)),
       WM_CTLCOLORSTATIC => {
         let control = long as HWND;
-        let color = if control == w.title {
-          INK
-        } else if control == w.note {
-          MUTE
-        } else {
-          TEXT
-        };
-        SetTextColor(wide as HDC, bgr(color));
-        SetBkColor(wide as HDC, bgr(WHITE));
-        return Some(GetStockObject(WHITE_BRUSH) as LRESULT);
+        SetTextColor(wide as HDC, bgr(if control == w.title { w.colors.ink } else { w.colors.mute }));
+        SetBkColor(wide as HDC, bgr(w.colors.back));
+        return Some(w.background as LRESULT);
       }
       // Enter presses the button that has the focus.
       DM_GETDEFID => {
@@ -385,6 +478,18 @@ unsafe extern "system" fn on_button_message(
     InvalidateRect(button, null(), 0);
   });
   unsafe { DefSubclassProc(button, message, wide, long) }
+}
+
+/// Asks for round corners, an edge and a shadow. Windows 10 only gives the shadow, and only to windows with some frame.
+fn round(window: HWND, colors: &Palette) -> bool {
+  unsafe {
+    let set = |attribute: i32, value: u32| DwmSetWindowAttribute(window, attribute as u32, (&raw const value).cast(), 4) >= 0;
+    if set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND as u32) {
+      return set(DWMWA_BORDER_COLOR, bgr(colors.edge));
+    }
+    DwmExtendFrameIntoClientArea(window, &MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
+    false
+  }
 }
 
 /// Puts the window in the middle of the screen where it is.

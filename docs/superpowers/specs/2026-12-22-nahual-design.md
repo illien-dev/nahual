@@ -208,7 +208,8 @@ La extensión lo detecta con el saludo al abrir los ajustes y, en la página de 
 
 - El mismo ejecutable decide qué es: si lo abre el navegador, es el asistente; si lo abre una persona, es el instalador.
 - Se copia a `%LOCALAPPDATA%\Programs\Nahual\` y se registra en `HKCU` para Chrome y Brave, para Edge, y en «Aplicaciones instaladas» de Windows. No pide elevación.
-- Ventana Win32 con controles nativos dibujados con GDI+: teclado y lector de pantalla los da Windows. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
+- Ventana dibujada entera por Nahual con GDI+, también la barra superior, en claro u oscuro según Windows. Debajo siguen siendo controles de Windows: teclado y lector de pantalla los da el sistema. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
+- Antes de esa ventana, Windows puede mostrar su propio aviso para archivos descargados. Ningún programa puede cambiarlo; con firma digital muestra el nombre del editor.
 - Estados: instalar, instalando, listo, error y ya instalado. Con una versión más nueva se muestra «Instalar» y sustituye a la anterior.
 - Desinstalar borra archivos, registro y la carpeta `clip`. `--silent` y `--uninstall` existen para las pruebas y para Windows.
 - Windows 10 1809 o posterior, 64 bits.

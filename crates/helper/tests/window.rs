@@ -7,8 +7,10 @@ use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
 use common::*;
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::Storage::Xps::PrintWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
@@ -83,6 +85,33 @@ impl Installer {
     }
   }
 
+  /// Presses one of the two small buttons of the corner.
+  fn click(&self, id: i32) {
+    let button = unsafe { GetDlgItem(self.window, id) };
+    assert!(!button.is_null() && is_shown(button));
+    unsafe { PostMessageW(button, BM_CLICK, 0, 0) };
+  }
+
+  /// The color of one point, as `0xRRGGBB`.
+  fn color(&self, x: i32, y: i32) -> u32 {
+    unsafe {
+      let mut area: RECT = zeroed();
+      GetWindowRect(self.window, &mut area);
+      let screen = GetDC(null_mut());
+      let dc = CreateCompatibleDC(screen);
+      let picture = CreateCompatibleBitmap(screen, area.right - area.left, area.bottom - area.top);
+      let old = SelectObject(dc, picture);
+      const EVERYTHING: u32 = 2;
+      PrintWindow(self.window, dc, EVERYTHING);
+      let color = GetPixel(dc, x, y);
+      SelectObject(dc, old);
+      DeleteObject(picture);
+      DeleteDC(dc);
+      ReleaseDC(null_mut(), screen);
+      color.swap_bytes() >> 8
+    }
+  }
+
   fn closed(mut self) {
     assert!(try_wait(|| self.child.try_wait().unwrap().is_some()), "the window closes");
   }
@@ -111,7 +140,7 @@ fn wait(done: impl FnMut() -> bool) {
 #[test]
 fn installs_with_one_key_and_removes_with_another() {
   let Some(_desktop) = unseen_desktop() else { return };
-  let Some(app) = Installed::new() else { return };
+  let app = Installed::new();
 
   let window = Installer::open(&app, &[]);
   window.expect("Instalar el asistente", "Install the helper");
@@ -137,7 +166,7 @@ fn installs_with_one_key_and_removes_with_another() {
   window.press(VK_SPACE);
   window.expect("El asistente se ha quitado", "The helper was removed");
   assert!(!app.folder().exists());
-  assert_eq!(registry(CHROME, None), None);
+  assert_eq!(app.registry(CHROME, None), None);
   window.press(VK_SPACE);
   window.closed();
 }
@@ -145,7 +174,7 @@ fn installs_with_one_key_and_removes_with_another() {
 #[test]
 fn a_failure_can_be_tried_again() {
   let Some(_desktop) = unseen_desktop() else { return };
-  let Some(app) = Installed::new() else { return };
+  let app = Installed::new();
   // A file where the folder should be.
   std::fs::write(app.0.0.join("Programs"), "").unwrap();
   let window = Installer::open(&app, &[]);
@@ -162,7 +191,7 @@ fn a_failure_can_be_tried_again() {
 fn removing_can_also_be_tried_again() {
   use std::os::windows::fs::OpenOptionsExt;
   let Some(_desktop) = unseen_desktop() else { return };
-  let Some(app) = Installed::new() else { return };
+  let app = Installed::new();
   app.silent(&["--silent"]);
   // Nobody else can delete a file opened like this.
   let busy = std::fs::OpenOptions::new().read(true).share_mode(1).open(app.folder().join("nahual.helper.json")).unwrap();
@@ -170,12 +199,52 @@ fn removing_can_also_be_tried_again() {
   window.press(VK_TAB);
   window.press(VK_SPACE);
   window.expect("No se pudo quitar", "Couldn’t remove");
-  assert!(registry(UNINSTALL, Some("UninstallString")).is_some(), "Windows still lists it");
+  assert!(app.registry(UNINSTALL, Some("UninstallString")).is_some(), "Windows still lists it");
   drop(busy);
   window.press(VK_RETURN);
   window.expect("El asistente se ha quitado", "The helper was removed");
   assert!(!app.folder().exists());
-  assert_eq!(registry(UNINSTALL, None), None);
+  assert_eq!(app.registry(UNINSTALL, None), None);
   window.press(VK_ESCAPE);
   window.closed();
+}
+
+#[test]
+fn nothing_of_the_window_is_the_one_of_windows() {
+  let Some(_desktop) = unseen_desktop() else { return };
+  let app = Installed::new();
+  let window = Installer::open(&app, &[]);
+  unsafe {
+    let (mut outside, mut inside): (RECT, RECT) = zeroed();
+    GetWindowRect(window.window, &mut outside);
+    GetClientRect(window.window, &mut inside);
+    assert_eq!(
+      (outside.right - outside.left, outside.bottom - outside.top),
+      (inside.right, inside.bottom),
+      "no frame or title bar"
+    );
+    let point = (outside.left + 30) as u16 as isize | ((outside.top + 12) as isize) << 16;
+    assert_eq!(SendMessageW(window.window, WM_NCHITTEST, 0, point), HTCAPTION as isize, "it can be moved");
+  }
+  window.click(101);
+  wait(|| unsafe { IsIconic(window.window) } != 0);
+  unsafe { PostMessageW(window.window, WM_SYSCOMMAND, SC_RESTORE as usize, 0) };
+  wait(|| unsafe { IsIconic(window.window) } == 0);
+  // The main button still has the focus.
+  window.press(VK_RETURN);
+  window.expect("Listo", "All set");
+  window.click(IDCANCEL);
+  window.closed();
+}
+
+#[test]
+fn it_is_dark_when_windows_is() {
+  let Some(_desktop) = unseen_desktop() else { return };
+  for (light, color) in [(1, 0xffffff), (0, 0x1f2529)] {
+    let app = Installed::new();
+    app.set_number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", light);
+    let window = Installer::open(&app, &[]);
+    let found = try_wait(|| window.color(60, 14) == color);
+    assert!(found, "{:x}", window.color(60, 14));
+  }
 }

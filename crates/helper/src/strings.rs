@@ -19,20 +19,21 @@ pub struct Strings {
   pub removed: &'static str,
   pub removed_text: &'static str,
   pub close: &'static str,
+  pub minimize: &'static str,
 }
 
 const EN: Strings = Strings {
   product: "Nahual helper",
   ready: "Install the helper",
-  ready_text: "Copy images from your browser as JPG, WebP and other formats.",
+  ready_text: "Copy images from your browser\nas JPG, WebP and other formats.",
   ready_note: "Just for your user. No administrator permission needed.",
   install: "Install",
   working: "Installing",
   done: "All set",
-  done_text: "Go back to your browser: you can now copy in any format.",
+  done_text: "Go back to your browser:\nyou can now copy in any format.",
   error: "Couldn’t install",
   not_removed: "Couldn’t remove",
-  error_text: "The helper is in use. Close your browser and try again.",
+  error_text: "The helper is in use.\nClose your browser and try again.",
   retry: "Try again",
   installed: "The helper is already installed",
   version: "Version",
@@ -40,20 +41,21 @@ const EN: Strings = Strings {
   removed: "The helper was removed",
   removed_text: "You can still copy images as PNG from your browser.",
   close: "Close",
+  minimize: "Minimize",
 };
 
 const ES: Strings = Strings {
   product: "Asistente de Nahual",
   ready: "Instalar el asistente",
-  ready_text: "Copia imágenes desde tu navegador en JPG, WebP y otros formatos.",
+  ready_text: "Copia imágenes desde tu navegador\nen JPG, WebP y otros formatos.",
   ready_note: "Solo para tu usuario. No pide permisos de administrador.",
   install: "Instalar",
   working: "Instalando",
   done: "Listo",
-  done_text: "Vuelve al navegador: ya puedes copiar en cualquier formato.",
+  done_text: "Vuelve al navegador:\nya puedes copiar en cualquier formato.",
   error: "No se pudo instalar",
   not_removed: "No se pudo quitar",
-  error_text: "El asistente está en uso. Cierra el navegador e inténtalo otra vez.",
+  error_text: "El asistente está en uso.\nCierra el navegador e inténtalo otra vez.",
   retry: "Reintentar",
   installed: "El asistente ya está instalado",
   version: "Versión",
@@ -61,6 +63,7 @@ const ES: Strings = Strings {
   removed: "El asistente se ha quitado",
   removed_text: "Puedes seguir copiando imágenes en PNG desde el navegador.",
   close: "Cerrar",
+  minimize: "Minimizar",
 };
 
 /// Spanish when Windows is in Spanish, English otherwise.

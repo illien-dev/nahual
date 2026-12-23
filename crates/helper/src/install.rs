@@ -3,13 +3,10 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::ptr::{null, null_mut};
-
-use windows_sys::Win32::Foundation::ERROR_SUCCESS;
-use windows_sys::Win32::System::Registry::*;
 
 use crate::host;
 use crate::name::{HOST, NAME, ORIGIN, VERSION};
+use crate::registry::Key;
 use crate::strings::strings;
 
 const EXE: &str = "nahual-helper.exe";
@@ -41,7 +38,8 @@ pub fn install() -> io::Result<()> {
   let this = std::env::current_exe()?;
   if this != exe {
     set_aside(&exe)?;
-    fs::copy(&this, &exe)?;
+    // Only the content: a copy would keep the mark of a downloaded file, and Windows would ask again before removing it.
+    fs::write(&exe, fs::read(&this)?)?;
   }
 
   let manifest = folder.join(format!("{HOST}.json"));
@@ -109,72 +107,6 @@ fn set_aside(exe: &Path) -> io::Result<()> {
     }
   }
   result
-}
-
-struct Key(HKEY);
-
-impl Key {
-  fn create(path: &str) -> io::Result<Self> {
-    let mut key = null_mut();
-    check(unsafe {
-      RegCreateKeyExW(
-        HKEY_CURRENT_USER,
-        wide(path).as_ptr(),
-        0,
-        null(),
-        REG_OPTION_NON_VOLATILE,
-        KEY_SET_VALUE,
-        null(),
-        &mut key,
-        null_mut(),
-      )
-    })?;
-    Ok(Self(key))
-  }
-
-  fn open(path: &str) -> Option<Self> {
-    let mut key = null_mut();
-    check(unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide(path).as_ptr(), 0, KEY_QUERY_VALUE, &mut key) }).ok()?;
-    Some(Self(key))
-  }
-
-  /// Deletes one key and what is inside. The keys of other programs beside it are not touched.
-  fn delete(path: &str) {
-    unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(path).as_ptr()) };
-  }
-
-  fn text(&self, value: &str) -> Option<String> {
-    let mut text = [0u16; 512];
-    let mut size = size_of_val(&text) as u32;
-    let read = unsafe {
-      RegGetValueW(self.0, null(), wide(value).as_ptr(), RRF_RT_REG_SZ, null_mut(), text.as_mut_ptr().cast(), &mut size)
-    };
-    check(read).ok()?;
-    Some(String::from_utf16_lossy(&text[..(size as usize / 2).saturating_sub(1)]))
-  }
-
-  fn set_text(&self, value: &str, text: &str) -> io::Result<()> {
-    let text = wide(text);
-    check(unsafe { RegSetValueExW(self.0, wide(value).as_ptr(), 0, REG_SZ, text.as_ptr().cast(), size_of_val(&text[..]) as u32) })
-  }
-
-  fn set_number(&self, value: &str, number: u32) -> io::Result<()> {
-    check(unsafe { RegSetValueExW(self.0, wide(value).as_ptr(), 0, REG_DWORD, (&raw const number).cast(), 4) })
-  }
-}
-
-impl Drop for Key {
-  fn drop(&mut self) {
-    unsafe { RegCloseKey(self.0) };
-  }
-}
-
-fn check(status: u32) -> io::Result<()> {
-  if status == ERROR_SUCCESS { Ok(()) } else { Err(io::Error::from_raw_os_error(status as i32)) }
-}
-
-fn wide(text: &str) -> Vec<u16> {
-  text.encode_utf16().chain([0]).collect()
 }
 
 #[cfg(test)]
