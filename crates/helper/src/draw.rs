@@ -96,12 +96,13 @@ impl Canvas {
     oval(&right, 135.0 - apart, 145.0, 98.0, 98.0, 270.0, 180.0);
     self.paint(&right, ink);
     if pose.ear > 0.0 {
-      // It grows from where it meets the side.
-      let grow = |[px, py]: [f32; 2]| [233.0 - apart + (px - 233.0) * pose.ear, 145.0 + (py - 145.0) * pose.ear];
+      // From the center of the moon, which hides it whole at first: it comes out of the face.
+      let out = 0.64 + 0.36 * pose.ear;
+      let grow = |[px, py]: [f32; 2]| [135.0 - apart + (px - 135.0) * out, 145.0 + (py - 145.0) * out];
       let ear = Path::new();
       curve(&ear, [[160.9, 50.5], [174.4, 54.2], [181.6, 55.9], [194.8, 44.9]].map(grow));
       let [cx, cy] = grow([224.0, 32.2]);
-      oval(&ear, cx, cy, 9.0 * pose.ear, 9.0 * pose.ear, 230.0, 130.0);
+      oval(&ear, cx, cy, 9.0 * out, 9.0 * out, 230.0, 130.0);
       let [[x1, y1], [x2, y2]] = [[233.0, 145.0], [215.0, 145.0]].map(grow).map(|[px, py]| at(px, py));
       ear.line([x1, y1, x2, y2]);
       self.paint(&ear, ink);
@@ -217,5 +218,44 @@ impl Path {
 impl Drop for Path {
   fn drop(&mut self) {
     unsafe { GdipDeletePath(self.0) };
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use std::mem::zeroed;
+
+  use windows_sys::Win32::Graphics::Gdi::*;
+
+  use super::*;
+
+  #[test]
+  fn the_ear_grows_out_of_the_face() {
+    const TILE: u32 = 0xff9e1b;
+    const INK: u32 = 0x17131f;
+    let _gdi = GdiPlus::start();
+    unsafe {
+      let dc = CreateCompatibleDC(null_mut());
+      let mut info: BITMAPINFO = zeroed();
+      info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+      (info.bmiHeader.biWidth, info.bmiHeader.biHeight) = (256, 256);
+      (info.bmiHeader.biPlanes, info.bmiHeader.biBitCount) = (1, 32);
+      let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut null_mut(), null_mut(), 0);
+      let before = SelectObject(dc, bitmap);
+      // In the units of the logo, once the halves are apart.
+      let color = |ear: f32, x: f32, y: f32| {
+        let pose = Pose { risen: 1.0, split: 1.0, shut: 1.0, ear, slit: 0.0 };
+        Canvas::new(dc, 96).logo([0.0, 0.0], 256.0, &pose, TILE, INK);
+        let [x, y] = [128.0 + (x - 128.0) * 0.8, 141.6 + (y - 145.0) * 0.8];
+        GetPixel(dc, x as i32, y as i32).swap_bytes() >> 8
+      };
+      let (top, side) = ((202.0, 61.0), (231.0, 112.0));
+      assert_eq!([top, side].map(|(x, y)| color(0.01, x, y)), [TILE; 2], "it starts hidden");
+      assert_eq!([top, side].map(|(x, y)| color(0.3, x, y)), [INK, TILE], "it leaves by the top, not by the side");
+      assert_eq!([top, side].map(|(x, y)| color(1.0, x, y)), [INK; 2], "it ends whole");
+      SelectObject(dc, before);
+      DeleteObject(bitmap);
+      DeleteDC(dc);
+    }
   }
 }

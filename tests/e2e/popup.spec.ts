@@ -176,9 +176,14 @@ test('the logo changes shape when the settings open, and sleeps where it is off'
   await page.goto(server.page('text'))
   const panel = await popup(context, worker, page)
   const logo = panel.locator('.logo')
-  const ear = () => logo.locator('.ear').evaluate((el) => el.getBoundingClientRect().width)
+  /** How far the ear reaches above its half of the face, and how far it is from the side where that half begins. */
+  const ear = () =>
+    logo.locator('.ear').evaluate((el) => {
+      const [half, ear] = [el.previousElementSibling!, el].map((part) => part.getBoundingClientRect())
+      return { above: half!.top - ear!.top, away: Math.abs(ear!.left - half!.left) }
+    })
   await expect(logo).toHaveClass(/awake/)
-  await expect.poll(ear).toBeGreaterThan(5)
+  await expect.poll(async () => (await ear()).above).toBeGreaterThan(2)
   await expect.poll(() => logo.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
   await logo.evaluate((el) => {
     Object.assign(globalThis, { changes: 0 })
@@ -191,7 +196,9 @@ test('the logo changes shape when the settings open, and sleeps where it is off'
   expect(await changes()).toBe(0)
   await panel.getByRole('switch').click()
   await expect(logo).not.toHaveClass(/awake/)
-  await expect.poll(ear).toBe(0)
+  await expect.poll(async () => (await ear()).above).toBeLessThan(0)
+  // Hidden in the face, not at its edge, so it grows out of it.
+  expect((await ear()).away).toBeLessThan(0.1)
   expect(await changes()).toBeGreaterThan(0)
 })
 
