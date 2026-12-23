@@ -37,6 +37,7 @@ To copy in any format, open the settings from the icon of the extension and pres
 | `crates/helper/` | The helper and its installer, in one program | Rust and the Windows API |
 | `crates/xtask/` | Builds, checks, measures and packages | Rust |
 | `brand/` | Logo, colors and pictures for the stores | SVG and HTML |
+| `site/` | The website, a repository of its own added as a submodule | Astro |
 
 Every page loads 2.6 KB. The rest arrives when you point at an image, and the converter leaves the memory after 30 seconds without use. The helper runs only while it copies. All the measurements are in [docs/performance.md](docs/performance.md).
 
@@ -49,6 +50,8 @@ cargo xtask package    # a zip in dist/
 ```
 
 Tests that copy something run with a clipboard of their own, so they do not touch yours.
+
+The website shows the extension working, so it carries a copy: after changing the extension, run `cargo xtask build` here and `npm run sync` in `site/`. To get it when cloning, use `git clone --recurse-submodules`.
 
 ## License
 
