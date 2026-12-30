@@ -256,8 +256,8 @@ fn the_logo_takes_its_shape_and_loses_it_when_removed() {
   app.set_number(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
   app.silent(&["--silent"]);
   let window = Installer::open(&app, &[]);
-  // Inside the ear, and in the middle of the left half.
-  let points = || (window.color(229, 68), window.color(196, 98));
+  // Inside the ear, and well inside the left half, also when the logo is at rest: near its edge it only passed in motion.
+  let points = || (window.color(229, 68), window.color(200, 95));
   assert!(try_wait(|| points() == (0x17131f, 0x17131f)), "{:x?}", points());
   assert!(try_wait(|| window.color(182, 84) == 0xff9e1b), "{:x}", window.color(182, 84));
   window.press(VK_TAB);
