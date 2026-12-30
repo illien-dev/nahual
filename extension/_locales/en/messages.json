@@ -1,6 +1,6 @@
 {
-  "name": { "message": "Nahual: copy images in any format" },
-  "description": { "message": "Hover any image to copy or download it as PNG, JPG, WebP, AVIF and more, at the quality you choose." },
+  "name": { "message": "Nahual: copy and save images" },
+  "description": { "message": "Point at any image to copy it, or to download it as PNG, JPG, WebP, AVIF and more, at the quality you choose." },
   "copy": { "message": "Copy the image under the pointer" },
   "save": { "message": "Download the image under the pointer" }
 }
