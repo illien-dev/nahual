@@ -11,7 +11,7 @@ use windows_sys::Win32::System::DataExchange::*;
 use windows_sys::Win32::System::Memory::*;
 use windows_sys::Win32::UI::Shell::DragQueryFileW;
 
-pub const ORIGIN: &str = "chrome-extension://mehiagkbkcdeillagmjacjfkgnfdegig/";
+pub const ORIGIN: &str = "chrome-extension://bkcmjjhlipfhbcfelcbkcnbeeiniebcl/";
 const CF_HDROP: u32 = 15;
 
 #[path = "../../../xtask/src/isolated.rs"]

@@ -1,6 +1,7 @@
 - `cargo xtask check` has to pass before a commit. `cargo xtask` lists the other tasks.
 - Commit messages: Conventional Commits, in English.
 - `docs/superpowers/specs/2026-12-22-nahual-design.md` — the agreed behavior and why; read it before changing any.
+- `docs/chrome-web-store.md` — steps to publish a version; read it before a release: the extension only accepts the installer built with it.
 
 ## Tests
 - End-to-end tests use `dist/extension`: run `cargo xtask build` first, then `npm run e2e -- ui.spec.ts`. With `npx playwright test` alone, `helper.spec.ts` skips itself.
@@ -17,7 +18,7 @@
 
 ## Kept in step by hand
 - Formats by their first bytes: `extension/src/shared/sniff.ts` and `crates/helper/src/file.rs`.
-- The product name and the extension ID: `extension/src/shared/name.ts`, `crates/helper/src/name.rs` and `key` in `extension/manifest.json`. The private half of that key is `extension-key.pem`, which is never committed.
+- The product name and the extension ID: `extension/src/shared/name.ts`, `crates/helper/src/name.rs` and `key` in `extension/manifest.json`. The Chrome Web Store gave that key and holds its private half.
 
 ## Performance
 - Raise a limit in `budgets.json` only when the change is worth the bytes, and say why in the commit.

@@ -8,7 +8,7 @@ import { launch, SETUP } from '../e2e/fixtures.ts'
 
 if (process.platform === 'win32' && !process.env.NAHUAL_ISOLATED) throw new Error('It would use your clipboard: run cargo xtask measure')
 
-const ORIGIN = 'chrome-extension://mehiagkbkcdeillagmjacjfkgnfdegig/'
+const ORIGIN = 'chrome-extension://bkcmjjhlipfhbcfelcbkcnbeeiniebcl/'
 const rows = []
 const row = (what, value, unit, goal) => {
   rows.push([what, value, unit, goal])
