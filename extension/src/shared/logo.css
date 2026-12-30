@@ -1,0 +1,52 @@
+/* Asleep it is a full moon with round eyes. Awake, one half has turned into the animal. */
+.logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 22%;
+  background: var(--accent);
+  fill: var(--on);
+  * {
+    transition: 0.25s ease-out;
+  }
+  circle,
+  .slit {
+    fill: var(--accent);
+    transform-origin: 184px 140px;
+  }
+  .l {
+    translate: 12px -17px;
+  }
+  .r {
+    translate: -12px -17px;
+  }
+  .ear {
+    /* From the center of the moon, which hides it whole at this size: it comes out of the face. */
+    transform-origin: 140px 145px;
+    scale: 0.63;
+  }
+  .slit {
+    scale: 1 0;
+  }
+}
+.awake {
+  .l,
+  .r {
+    translate: 0;
+    transition: 0.35s 0.18s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .round {
+    scale: 1 0;
+    transition: 0.14s ease-in;
+  }
+  .ear,
+  .slit {
+    scale: 1;
+    transition: 0.4s 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": { "message": "Nahual: copia y guarda imágenes" },
+  "description": { "message": "Apunta a cualquier imagen para copiarla, o descárgala en PNG, JPG, WebP, AVIF y más, con la calidad que elijas." },
+  "copy": { "message": "Copiar la imagen bajo el cursor" },
+  "save": { "message": "Descargar la imagen bajo el cursor" }
+}

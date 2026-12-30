@@ -1,0 +1,21 @@
+/* The colors of the brand, in brand/tokens.json. The accent is only a surface: on white it cannot be read, so text and lines use `--strong`. */
+:root,
+:host {
+  --bg: light-dark(#fff, #221d2c);
+  --page: light-dark(#fbf6ef, #17131f);
+  --ink: light-dark(#17131f, #fbf6ef);
+  --mute: light-dark(#645c6e, #b9b0c4);
+  --soft: light-dark(#f6f0e7, #302a3c);
+  --hover: light-dark(#efe6d9, #3a3348);
+  --line: light-dark(#e8dece, #40384e);
+  --edge: light-dark(#d9cdbc, #51485f);
+  --segment: light-dark(#fff, #51485f);
+  --picture: light-dark(#ddd2c3, #51485f);
+  --off: light-dark(#857c90, #7f758e);
+  --accent: #ff9e1b;
+  --accent-hover: #ffb347;
+  --on: #17131f;
+  --tint: light-dark(#ffecd1, #40301f);
+  --strong: light-dark(#8f4a00, #ff9e1b);
+  --error: #b3261e;
+}

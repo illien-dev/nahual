@@ -1,0 +1,370 @@
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset: 0 auto auto 0 !important;
+  display: block !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible !important;
+  z-index: 2147483647 !important;
+  --ring: light-dark(rgb(23 19 31 / 0.08), rgb(255 255 255 / 0.1));
+}
+:host(:not(:popover-open)) {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--strong);
+  outline-offset: 2px;
+}
+.bar,
+.panel {
+  position: fixed;
+  font: 400 14px/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  color-scheme: light dark;
+  text-align: start;
+  user-select: none;
+  animation: in 0.16s ease-out;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar.right {
+  flex-direction: row-reverse;
+}
+.bar.column,
+.bar.short {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.bar.right:is(.column, .short) {
+  align-items: flex-end;
+}
+.bar.bottom:is(.column, .short) {
+  flex-direction: column-reverse;
+}
+.pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgb(23 19 31 / 0.22);
+  white-space: nowrap;
+}
+.pill button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.pill button:first-child {
+  border-radius: 12px 0 0 12px;
+}
+.pill button:last-child {
+  border-radius: 0 12px 12px 0;
+}
+.pill button:focus-visible {
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.pill button:hover,
+.pill button[aria-expanded="true"] {
+  background-color: var(--hover);
+}
+/* What a button does, a moment after the pointer stops on it. It never covers the original format. */
+.pill button::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgb(23 19 31 / 0.9);
+  color: #fff;
+  font-weight: 500;
+  line-height: 28px;
+  pointer-events: none;
+  opacity: 0;
+}
+.right .pill button::after {
+  right: 0;
+  left: auto;
+}
+.column .pill button::after,
+.short .pill button::after {
+  top: calc(100% + 46px);
+}
+.bottom .pill button::after {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+.bottom:is(.column, .short) .pill button::after {
+  bottom: calc(100% + 46px);
+}
+.pill button:not([aria-expanded="true"]):hover::after {
+  opacity: 1;
+  transition: opacity 0.12s 0.5s;
+}
+.pill .more svg {
+  width: 16px;
+  transition: transform 0.16s;
+}
+.pill .more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.pill .more {
+  padding: 0 14px;
+  background: linear-gradient(var(--line) 0 0) 0 / 1px 20px no-repeat;
+}
+.short .save {
+  display: none;
+}
+.message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  font-weight: 600;
+}
+.pill.done {
+  background: var(--accent);
+  color: var(--on);
+}
+.pill.error {
+  background: var(--error);
+  color: #fff;
+}
+.pill.error button {
+  border-left: 1px solid rgb(255 255 255 / 0.35);
+  font-size: 14px;
+}
+.pill.error button:hover {
+  background: rgb(0 0 0 / 0.18);
+}
+.icon-busy {
+  animation: turn 0.8s linear infinite;
+}
+.chip {
+  padding: 0 10px;
+  font-weight: 500;
+  border-radius: 8px;
+  background: rgb(23 19 31 / 0.8);
+  color: #fff;
+  font-size: 13px;
+  line-height: 30px;
+  white-space: nowrap;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 328px;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--ring), 0 20px 56px rgb(23 19 31 / 0.28);
+}
+.panel > * {
+  flex: none;
+}
+.head,
+.quality,
+.size {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.head span:last-child,
+.size,
+.note {
+  font-size: 13px;
+}
+.head {
+  align-items: center;
+}
+.head .logo {
+  width: 28px;
+  height: 28px;
+}
+.head > :last-child {
+  margin-left: auto;
+}
+strong {
+  font-weight: 700;
+}
+.panel strong {
+  color: var(--ink);
+}
+.formats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.formats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--soft);
+  line-height: 1.15;
+}
+.formats .wide {
+  grid-column: 1 / -1;
+}
+.formats button:hover {
+  background: var(--line);
+}
+.formats small {
+  font-size: 11px;
+  font-weight: 500;
+}
+.formats [aria-pressed="true"],
+.formats [aria-pressed="true"]:hover {
+  background: var(--accent);
+  color: var(--on);
+}
+.levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.levels button {
+  height: 38px;
+  border-radius: 8px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.levels [aria-pressed="true"] {
+  background: var(--segment);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(23 19 31 / 0.18);
+}
+.quality {
+  margin-bottom: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.size {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 28px;
+}
+.size strong {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.size.measuring {
+  opacity: 0.55;
+}
+.note {
+  margin: -8px 0 0;
+  color: var(--mute);
+}
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-weight: 400;
+  text-align: start;
+}
+.box {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px var(--mute);
+}
+.box svg {
+  width: 16px;
+  visibility: hidden;
+}
+[aria-checked="true"] .box {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on);
+}
+[aria-checked="true"] svg {
+  visibility: visible;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  white-space: nowrap;
+}
+.actions button:hover {
+  background: var(--hover);
+}
+.actions button:first-child {
+  flex: 1;
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on);
+}
+.actions button:first-child:hover {
+  background: var(--accent-hover);
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .panel {
+    animation: none;
+  }
+}

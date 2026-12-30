@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "chrome"
+    ]
+  },
+  "include": [
+    ".",
+    "../playwright.config.ts",
+    "../extension/src/ui/css.d.ts"
+  ]
+}

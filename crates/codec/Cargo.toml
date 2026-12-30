@@ -1,0 +1,19 @@
+[package]
+name = "nahual-codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gif = { version = "0.14", default-features = false, features = ["std"] }
+libdeflater = { version = "1.27", features = ["freestanding"] }
+oxipng = { version = "10.2", default-features = false, features = ["freestanding"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "tiff", "bmp", "gif", "ico"] }
+png = "0.18"

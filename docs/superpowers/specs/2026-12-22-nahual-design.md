@@ -24,7 +24,7 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 - Extensión, asistente e instalador en un solo repositorio.
 - Presupuestos de peso y tiempo que se comprueban en cada cambio.
 
-**Fuera de esta versión:** Mac y Linux para el asistente, Firefox y Safari, publicar en la Chrome Web Store, firmar el instalador, editar o redimensionar imágenes, copiar varias a la vez, capturar `<canvas>`, vídeo o `<svg>` escrito dentro de la página, y alojar el instalador en internet.
+**Fuera de esta versión:** Mac y Linux para el asistente, Firefox y Safari, firmar el instalador, editar o redimensionar imágenes, copiar varias a la vez y capturar `<canvas>`, vídeo o `<svg>` escrito dentro de la página.
 
 **Sería un fracaso aunque funcione:** que navegar se note más lento con la extensión instalada; que un botón diga un formato y entregue otro; que instalar el asistente exija seguir instrucciones; que una imagen salga del equipo.
 
@@ -37,6 +37,8 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 - Inglés por defecto, español por detección, opción manual.
 - El diseño visual enlazado arriba.
 - SVG es un formato válido siempre que sea posible.
+- Ningún control genérico del navegador: listas, deslizadores, casillas y globos de ayuda son propios. `tests/unit/controls.test.ts` lo comprueba.
+- Sin el asistente, los demás formatos de copia se ven en su propio grupo y llevan a instalarlo con ese formato ya elegido.
 
 ## 4. Enfoques considerados
 
@@ -181,6 +183,12 @@ Se guardan en `storage.sync`, salvo «Al copiar» y el estado del asistente, que
 
 Desactivar un sitio lo excluye del registro del script: en sus páginas no se carga nada. Los iframes de otros dominios sí reciben `content.js`, que al primer uso comprueba el sitio principal y deja de escuchar.
 
+### Identidad
+- Colores y logo de `brand/`. La paleta está una sola vez en `shared/palette.css`, clara y oscura; el instalador tiene su copia en `window.rs` y una prueba comprueba que coinciden y que todo texto se lee (4,5:1; líneas y controles, 3:1).
+- El cempasúchil es solo superficie, con obsidiana encima. Para texto y líneas sobre claro se usa su versión oscura, `--strong`.
+- **El logo cambia de forma.** Dormido es una luna llena; despierto, media luna se ha vuelto animal. Despierta al abrir los ajustes y el panel de formatos, y se duerme si la extensión se desactiva en ese sitio. En la página de instalación y en el instalador, despierta cuando el asistente queda instalado.
+- Tarda 0,7 s, no retrasa nada y no aparece en el botón sobre la imagen. Sin animaciones en el sistema, pasa directamente a la forma final.
+
 ### Teclado
 `Alt+C` copia y `Alt+S` descarga la imagen bajo el cursor, con los valores por defecto. Se declaran como comandos del navegador, que la persona puede cambiar.
 
@@ -206,12 +214,13 @@ La extensión lo detecta con el saludo al abrir los ajustes y, en la página de 
 
 - El mismo ejecutable decide qué es: si lo abre el navegador, es el asistente; si lo abre una persona, es el instalador.
 - Se copia a `%LOCALAPPDATA%\Programs\Nahual\` y se registra en `HKCU` para Chrome y Brave, para Edge, y en «Aplicaciones instaladas» de Windows. No pide elevación.
-- Ventana Win32 con controles nativos dibujados con GDI+: teclado y lector de pantalla los da Windows. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
+- Ventana dibujada entera por Nahual con GDI+, también la barra superior, en claro u oscuro según Windows. Debajo siguen siendo controles de Windows: teclado y lector de pantalla los da el sistema. El recuadro central es el logo animado; si instalar tarda más de 0,3 s, muestra espera. Escalado por monitor. Fuente del sistema. Español si Windows está en español; si no, inglés.
+- Antes de esa ventana, Windows puede mostrar su propio aviso para archivos descargados. Ningún programa puede cambiarlo; con firma digital muestra el nombre del editor.
 - Estados: instalar, instalando, listo, error y ya instalado. Con una versión más nueva se muestra «Instalar» y sustituye a la anterior.
 - Desinstalar borra archivos, registro y la carpeta `clip`. `--silent` y `--uninstall` existen para las pruebas y para Windows.
 - Windows 10 1809 o posterior, 64 bits.
 
-**Origen de la descarga:** en esta versión el instalador va dentro de la extensión, así que funciona sin internet y sin alojarlo en ningún sitio. Cuando se publique, se decidirá si pasa a una dirección con SHA-256 comprobado. Sin firma digital, el navegador o Windows pueden avisar; se acepta en esta versión.
+**Origen de la descarga:** el instalador es un archivo de cada versión publicada en GitHub (decidido por el usuario el 29 de diciembre de 2026). No va dentro de la extensión: un ingeniero de Chromium pide que las de la tienda no lleven ejecutables y hay al menos una retirada que su autor atribuye a eso. La extensión lleva el SHA-256 del instalador compilado con ella y no guarda ningún otro. Instalarlo necesita internet. Sin firma digital, el navegador o Windows pueden avisar; se acepta en esta versión.
 
 ## 10. Rendimiento
 
@@ -288,7 +297,7 @@ Con esto, «Al copiar» pasa a «Formato original» al instalar el asistente. El
 2. **PNG siempre se copia como imagen**, incluso con el asistente instalado.
 3. **Si la imagen ya está en el formato pedido, se entrega intacta**, aunque la calidad por defecto sea 85.
 4. **«Al copiar» pasa a «Formato original» al instalar el asistente**: la prueba de pegado salió bien en una página web.
-5. **El instalador va dentro de la extensión** hasta que se decida dónde publicarlo.
+5. **El nombre en la tienda dice «copia y guarda imágenes»**, no «en cualquier formato»: sin el asistente solo se copia en PNG, o SVG si el original lo es.
 6. «Al copiar» se guarda en cada equipo; el resto de ajustes se sincroniza.
 7. Para descargar imágenes protegidas, la extensión dice al servidor desde qué página se ven, como hace el navegador.
 8. El peso del panel es real, no una estimación.
