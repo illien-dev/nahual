@@ -4,7 +4,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { cpus, release } from 'node:os'
 import { performance } from 'node:perf_hooks'
-import { launch } from '../e2e/fixtures.ts'
+import { launch, SETUP } from '../e2e/fixtures.ts'
 
 if (process.platform === 'win32' && !process.env.NAHUAL_ISOLATED) throw new Error('It would use your clipboard: run cargo xtask measure')
 
@@ -163,7 +163,7 @@ if (process.platform === 'win32') {
   const [last, whole] = [[], []]
   for (let i = 0; i < 15; i++) {
     const start = performance.now()
-    const child = spawn('dist/extension/nahual-setup.exe', [ORIGIN], { env: { ...process.env, LOCALAPPDATA: profile } })
+    const child = spawn(SETUP, [ORIGIN], { env: { ...process.env, LOCALAPPDATA: profile } })
     const answer = new Promise((done) => child.stdout.once('data', done))
     child.stdin.write(frame({ op: 'begin', name: 'photo', fmt: 'PNG', size: file.length }))
     await new Promise((done) => child.stdin.write(frame({ op: 'data', b64: file.toString('base64') }), done))
@@ -186,7 +186,7 @@ const sizes = [
   ['`content.js`, on every page', 'content.js', 6],
   ['`ui.js`, on a page when the first image is pointed at', 'ui.js', 25],
   ['`codec.wasm`, when something is converted', 'codec.wasm', 400],
-  ['Helper and its installer, one file', 'nahual-setup.exe', 500],
+  ['Helper and its installer, one file', '../nahual-setup.exe', 500],
 ].map(([what, name, goal]) => [what, round(statSync(`dist/extension/${name}`).size / 1024), 'KB', goal])
 
 const table = (rows) =>

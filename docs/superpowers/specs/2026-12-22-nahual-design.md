@@ -24,7 +24,7 @@ Quien la usa no quiere pensar en formatos: configura una vez y después solo cop
 - Extensión, asistente e instalador en un solo repositorio.
 - Presupuestos de peso y tiempo que se comprueban en cada cambio.
 
-**Fuera de esta versión:** Mac y Linux para el asistente, Firefox y Safari, publicar en la Chrome Web Store, firmar el instalador, editar o redimensionar imágenes, copiar varias a la vez, capturar `<canvas>`, vídeo o `<svg>` escrito dentro de la página, y alojar el instalador en internet.
+**Fuera de esta versión:** Mac y Linux para el asistente, Firefox y Safari, firmar el instalador, editar o redimensionar imágenes, copiar varias a la vez y capturar `<canvas>`, vídeo o `<svg>` escrito dentro de la página.
 
 **Sería un fracaso aunque funcione:** que navegar se note más lento con la extensión instalada; que un botón diga un formato y entregue otro; que instalar el asistente exija seguir instrucciones; que una imagen salga del equipo.
 
@@ -220,7 +220,7 @@ La extensión lo detecta con el saludo al abrir los ajustes y, en la página de 
 - Desinstalar borra archivos, registro y la carpeta `clip`. `--silent` y `--uninstall` existen para las pruebas y para Windows.
 - Windows 10 1809 o posterior, 64 bits.
 
-**Origen de la descarga:** en esta versión el instalador va dentro de la extensión, así que funciona sin internet y sin alojarlo en ningún sitio. Cuando se publique, se decidirá si pasa a una dirección con SHA-256 comprobado. Sin firma digital, el navegador o Windows pueden avisar; se acepta en esta versión.
+**Origen de la descarga:** el instalador es un archivo de cada versión publicada en GitHub (decidido por el usuario el 29 de diciembre de 2026). No va dentro de la extensión: un ingeniero de Chromium pide que las de la tienda no lleven ejecutables y hay al menos una retirada que su autor atribuye a eso. La extensión lleva el SHA-256 del instalador compilado con ella y no guarda ningún otro. Instalarlo necesita internet. Sin firma digital, el navegador o Windows pueden avisar; se acepta en esta versión.
 
 ## 10. Rendimiento
 
@@ -297,7 +297,7 @@ Con esto, «Al copiar» pasa a «Formato original» al instalar el asistente. El
 2. **PNG siempre se copia como imagen**, incluso con el asistente instalado.
 3. **Si la imagen ya está en el formato pedido, se entrega intacta**, aunque la calidad por defecto sea 85.
 4. **«Al copiar» pasa a «Formato original» al instalar el asistente**: la prueba de pegado salió bien en una página web.
-5. **El instalador va dentro de la extensión** hasta que se decida dónde publicarlo.
+5. **El nombre en la tienda dice «copia y guarda imágenes»**, no «en cualquier formato»: sin el asistente solo se copia en PNG, o SVG si el original lo es.
 6. «Al copiar» se guarda en cada equipo; el resto de ajustes se sincroniza.
 7. Para descargar imágenes protegidas, la extensión dice al servidor desde qué página se ven, como hace el navegador.
 8. El peso del panel es real, no una estimación.

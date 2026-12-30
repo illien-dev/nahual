@@ -1,9 +1,9 @@
 /** The extension with the real helper, installed in the folder of the test. Windows only, and never with the clipboard of the person. */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Worker } from '@playwright/test'
-import { ask, pick, type Browser, download, expect, launch, settings, test as base, Ui } from './fixtures.ts'
+import { ask, pick, type Browser, download, expect, launch, serveSetup, settings, SETUP, test as base, Ui } from './fixtures.ts'
 import { fixture } from './server.ts'
 
 const KEY = String.raw`HKCU\Software\Google\Chrome\NativeMessagingHosts\nahual.helper`
@@ -31,7 +31,7 @@ test.beforeAll(() => {
 test.beforeEach(() => test.skip(!mine, 'the helper is installed on this computer'))
 
 const setup = ({ profile }: Browser, ...args: string[]) =>
-  execFileSync(resolve('dist/extension/nahual-setup.exe'), [...args, '--silent'], { env: { ...process.env, LOCALAPPDATA: profile, TEMP: profile } })
+  execFileSync(SETUP, [...args, '--silent'], { env: { ...process.env, LOCALAPPDATA: profile, TEMP: profile } })
 
 const stored = (worker: Worker) => worker.evaluate(async () => ({ ...(await chrome.storage.sync.get()), ...(await chrome.storage.local.get()) }) as Record<string, any>)
 
@@ -46,6 +46,7 @@ const ORIGINAL = { fmt: 'Original', q: 85, png: 0 } as const
 test('the page downloads the installer and changes by itself when it has been installed', async ({ context, browserWithExtension: browser }) => {
   const { worker, downloads } = browser
   const page = await context.newPage()
+  await serveSetup(page)
   await page.addInitScript(() => {
     chrome.downloads.open = (async (id: number) => (document.title = `opened ${id}`)) as never
   })
@@ -53,7 +54,7 @@ test('the page downloads the installer and changes by itself when it has been in
   await expect(page.getByRole('heading', { name: 'Copy in any format' })).toBeVisible()
   await expect(page.getByText('nahual-setup.exe')).toBeVisible()
   await expect(page.getByText('Downloaded', { exact: true })).toBeVisible()
-  expect((await download(downloads, 'nahual-setup.exe')).equals(readFileSync('dist/extension/nahual-setup.exe'))).toBe(true)
+  expect((await download(downloads, 'nahual-setup.exe')).equals(readFileSync(SETUP))).toBe(true)
   await page.getByRole('button', { name: 'Open installer' }).click()
   await expect(page).toHaveTitle(/opened \d+/)
 

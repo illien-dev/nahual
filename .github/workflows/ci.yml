@@ -31,5 +31,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: nahual
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
           if-no-files-found: error

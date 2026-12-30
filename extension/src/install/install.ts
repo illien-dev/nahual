@@ -3,15 +3,26 @@ import { COPY_FORMATS, type Choice } from '../shared/formats.ts'
 import { spoken } from '../shared/i18n.ts'
 import { logo, wake } from '../shared/logo.ts'
 import { send } from '../shared/messages.ts'
-import { SETUP } from '../shared/name.ts'
+import { RELEASES, SETUP } from '../shared/name.ts'
 import { pages } from '../shared/pages.ts'
 import { select } from '../shared/select.ts'
 import { loadSettings, saveSettings } from '../shared/settings.ts'
 
-type Download = chrome.downloads.DownloadItem
+type Download = Pick<chrome.downloads.DownloadItem, 'id' | 'state' | 'danger'>
 
-/** The version tells an old installer from this one among the downloads. */
-const url = `${chrome.runtime.getURL(SETUP)}?${chrome.runtime.getManifest().version}`
+/** Written by `extension/build.mjs`. */
+declare const SETUP_SHA256: string
+/** Where the last installer that was downloaded is remembered. */
+const LAST = 'installer'
+
+/** The installer of this version. It is saved only when it is the same file that was built with the extension. */
+async function fetchSetup(): Promise<string> {
+  const response = await fetch(`${RELEASES}/v${chrome.runtime.getManifest().version}/${SETUP}`)
+  const file = await response.arrayBuffer()
+  if (new Uint8Array(await crypto.subtle.digest('SHA-256', file)).toHex() !== SETUP_SHA256) throw new Error('another file')
+  // Without a type the browser would save it as text.
+  return URL.createObjectURL(new Blob([file], { type: 'application/x-msdownload' }))
+}
 
 const main = document.querySelector('main')!
 const mark = logo()
@@ -53,14 +64,20 @@ async function install() {
   }
 
   async function start() {
-    id = await chrome.downloads.download({ url, filename: SETUP }).catch(() => undefined)
-    show(id === undefined ? undefined : await find({ id }))
+    show({ id: 0, state: 'in_progress', danger: 'safe' })
+    id = await fetchSetup()
+      .then((url) => chrome.downloads.download({ url, filename: SETUP }))
+      .catch(() => undefined)
+    if (id === undefined) return show()
+    await chrome.storage.local.set({ [LAST]: { id, hash: SETUP_SHA256 } })
+    show(await find({ id }))
   }
 
   chrome.downloads.onChanged.addListener(async (change) => {
     if (change.id === id) show(await find({ id }))
   })
-  const previous = await find({ url, state: 'complete', exists: true })
+  const { [LAST]: last } = await chrome.storage.local.get<{ [LAST]?: { id: number; hash: string } }>(LAST)
+  const previous = last?.hash === SETUP_SHA256 ? await find({ id: last.id, state: 'complete', exists: true }) : undefined
   id = previous?.id
   await (previous ? show(previous) : start())
 

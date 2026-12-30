@@ -7,8 +7,13 @@ import { startServer } from './server.ts'
 
 export type Browser = { context: BrowserContext; worker: Worker; server: Awaited<ReturnType<typeof startServer>>; profile: string; downloads: string }
 
+/** Only built on Windows. */
+export const SETUP = resolve('dist/nahual-setup.exe')
+/** The installer comes from the build instead of the release: no test leaves this computer. Not for the whole browser, or its private windows would fail. */
+export const serveSetup = (page: Page) => page.route('https://github.com/**', (route) => route.fulfill({ path: SETUP }))
+
 /** Without `helper`, the extension does not find it even if the person has it installed. */
-export async function launch(locale = 'en-US', helper = false): Promise<Browser & { close(): Promise<void> }> {
+export async function launch(locale = 'en-US', helper = false, options: Parameters<typeof chromium.launchPersistentContext>[1] = {}): Promise<Browser & { close(): Promise<void> }> {
   const profile = mkdtempSync(join(tmpdir(), 'nahual-e2e-'))
   const downloads = join(profile, 'downloads')
   const extension = join(profile, 'extension')
@@ -28,7 +33,8 @@ export async function launch(locale = 'en-US', helper = false): Promise<Browser 
     // The helper keeps its files where this says.
     env: { ...process.env, LOCALAPPDATA: profile } as Record<string, string>,
     viewport: { width: 1000, height: 800 },
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--lang=${locale}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, `--lang=${locale}`, '--host-resolver-rules=MAP *.test 127.0.0.1, MAP github.com ~NOTFOUND'],
+    ...options,
   })
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 5_000 }))
   // The automation protocol would ignore the name the extension chooses.

@@ -26,7 +26,7 @@ cargo xtask build
 
 Then open `brave://extensions` or `chrome://extensions`, turn on developer mode, choose **Load unpacked** and pick `dist/extension`.
 
-To copy in any format, open the settings from the icon of the extension and press **Install**. The installer comes inside the extension, asks for no administrator permission and can be removed from the installed apps of Windows. It is not signed yet, so Windows or an antivirus may show a warning.
+To copy in any format, open the settings from the icon of the extension and press **Install**. The installer is downloaded from the [releases](https://github.com/illien-dev/nahual/releases) of this repository and the extension checks that it is the one built with it. In a build of your own, open `dist/nahual-setup.exe` by hand instead. It asks for no administrator permission and can be removed from the installed apps of Windows. It is not signed yet, so Windows or an antivirus may show a warning.
 
 ## How it is made
 
@@ -46,7 +46,7 @@ Every page loads 2.6 KB. The rest arrives when you point at an image, and the co
 ```sh
 cargo xtask check      # format, types, lint, tests and size limits
 cargo xtask measure    # speed and memory, into docs/performance.md
-cargo xtask package    # a zip in dist/
+cargo xtask package    # the zip for the store and the installer, in dist/
 ```
 
 Tests that copy something run with a clipboard of their own, so they do not touch yours.

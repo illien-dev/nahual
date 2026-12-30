@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Write;
+use std::path::PathBuf;
 use std::process::{Command, exit};
 use std::thread;
 use std::time::Instant;
@@ -13,10 +14,11 @@ mod isolated;
 mod json;
 
 const DIST: &str = "dist/extension";
-const HELP: &str = "cargo xtask build       Builds the extension, with the installer inside, into dist/extension
+const SETUP: &str = "dist/nahual-setup.exe";
+const HELP: &str = "cargo xtask build       Builds the extension into dist/extension and its installer into dist/
 cargo xtask check       Everything that has to pass before a commit
 cargo xtask measure     Measures speed and memory, and writes docs/performance.md
-cargo xtask package     Builds and compresses the extension into dist/
+cargo xtask package     Builds what is published, into dist/: the zip for the store and the installer for the release
 cargo xtask isolated    Runs a command that cannot touch the clipboard of this computer";
 
 fn main() {
@@ -89,16 +91,17 @@ fn shell(command: &str) -> Command {
 fn sizes() -> bool {
   let text = fs::read_to_string("budgets.json").expect("budgets.json");
   let budgets = json::parse(&text).expect("budgets.json has names and numbers");
-  let mut files: Vec<_> = fs::read_dir(DIST).expect(DIST).flatten().collect();
-  files.sort_by_key(|file| file.file_name());
+  let mut files: Vec<_> = fs::read_dir(DIST).expect(DIST).flatten().map(|file| file.path()).collect();
+  files.sort();
+  files.extend(Some(PathBuf::from(SETUP)).filter(|setup| setup.exists()));
   let mut passed = true;
   for file in files {
-    let name = file.file_name().into_string().unwrap();
+    let name = file.file_name().unwrap().to_str().unwrap();
     if !name.ends_with(".js") && !name.ends_with(".wasm") && !name.ends_with(".exe") {
       continue;
     }
     let size = file.metadata().unwrap().len();
-    let budget = budgets.number(&name).unwrap_or(0);
+    let budget = budgets.number(name).unwrap_or(0);
     passed &= size <= budget;
     println!("{} {name} {size} of {budget} bytes", if size <= budget { "ok  " } else { "FAIL" });
   }
@@ -110,8 +113,17 @@ fn package() -> bool {
   let _ = fs::remove_file(zip);
   // The one of Windows writes zip files; the one of Git, which may come first, does not.
   let program = if cfg!(windows) { r"C:\Windows\System32\tar.exe" } else { "bsdtar" };
-  let passed = Command::new(program).args(["-a", "-c", "-f", zip, "-C", DIST, "."]).status().is_ok_and(|s| s.success());
+  // By name: with `.` the manifest would be `./manifest.json`, and the store looks for it at the root.
+  let names = fs::read_dir(DIST).expect(DIST).flatten().map(|file| file.file_name()).filter(|name| name != "manifest.json");
+  let passed = Command::new(program)
+    .args(["-a", "-c", "-f", zip, "-C", "dist/store", "manifest.json", "-C", "../extension"])
+    .args(names)
+    .status()
+    .is_ok_and(|s| s.success());
   println!("{} {zip}", if passed { "ok  " } else { "FAIL" });
+  if passed && fs::exists(SETUP).unwrap_or(false) {
+    println!("     The release needs this same {SETUP}: the extension refuses any other. See docs/chrome-web-store.md");
+  }
   passed
 }
 
