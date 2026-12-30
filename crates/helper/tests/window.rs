@@ -11,6 +11,7 @@ use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Storage::Xps::PrintWindow;
+use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::w;
@@ -92,9 +93,13 @@ impl Installer {
     unsafe { PostMessageW(button, BM_CLICK, 0, 0) };
   }
 
-  /// The color of one point, as `0xRRGGBB`.
+  /// The color of one point, as `0xRRGGBB`. The point is the one of a screen at 100 %, whatever the density of this one.
   fn color(&self, x: i32, y: i32) -> u32 {
     unsafe {
+      // Otherwise Windows gives this program the size the window would have at 100 %.
+      SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+      let dpi = GetDpiForWindow(self.window) as i32;
+      let [x, y] = [x, y].map(|v| (2 * v + 1) * dpi / 192);
       let mut area: RECT = zeroed();
       GetWindowRect(self.window, &mut area);
       let screen = GetDC(null_mut());
