@@ -331,8 +331,16 @@ test('after an update the old button goes away quietly and the new one works', {
     await manager.close()
     const updated = context.waitForEvent('serviceworker', { timeout: 5_000 })
     await worker.evaluate(() => void setTimeout(() => chrome.runtime.reload(), 50))
-    const next = new Ui(await updated, page)
-    await page.waitForTimeout(500)
+    const again = await updated
+    const next = new Ui(again, page)
+    // The new script does not see what the old one left, so this is its own.
+    const arrived = () =>
+      again.evaluate(async (url) => {
+        const tab = (await chrome.tabs.query({})).find((t) => t.url === url)
+        const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab!.id! }, func: () => !!(globalThis as any).nahual })
+        return frame!.result
+      }, page.url())
+    await expect.poll(arrived, { message: 'the new script is in the page' }).toBe(true)
     await next.click('Copy as PNG')
     await expect(page.locator('nahual-ui'), 'the old button goes away').toHaveCount(0)
     await page.mouse.move(100, 400, { steps: 3 })

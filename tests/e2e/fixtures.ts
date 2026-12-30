@@ -37,6 +37,8 @@ export async function launch(locale = 'en-US', helper = false, options: Paramete
     ...options,
   })
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 5_000 }))
+  // A page opened before this gets its script late, maybe after the only time a test moves the pointer.
+  await expect.poll(() => worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length)).toBe(1)
   // The automation protocol would ignore the name the extension chooses.
   const session = await context.newCDPSession(context.pages()[0]!)
   await session.send('Browser.setDownloadBehavior', { behavior: 'default' })
